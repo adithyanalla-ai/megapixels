@@ -19,7 +19,9 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     expect(sn.lives).toBe(2);
     expect(['DEFEAT_01', 'DEFEAT_02']).toContain(sn.pstate);
     expect(Math.abs(sn.x - 3340)).toBeLessThan(2);
-    await page.waitForTimeout(1800);
+    // the pose is held until the (random) defeat clip ends: 1.5-3.6 s
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 8000 });
+    await page.waitForTimeout(100);
     sn = await snapshot(page);
     expect(sn.mode).toBe('playing');
     expect(sn.health).toBe(3);
@@ -37,7 +39,8 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     await teleport(page, 1000);
     await killPlayer(page);
     const v1 = await inGame(page, (s) => s.player.pstate);
-    await page.waitForTimeout(1900);
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 8000 });
+    await page.waitForTimeout(150);
     expect(Math.abs((await snapshot(page)).x - 64)).toBeLessThan(3);
     await killPlayer(page);
     const v2 = await inGame(page, (s) => s.player.pstate);
@@ -51,7 +54,9 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     await page.waitForTimeout(500);
     for (let i = 0; i < 3; i++) {
       await killPlayer(page);
-      await page.waitForTimeout(i < 2 ? 1900 : 1800);
+      // the defeat pose is held until its clip has finished (1.5 s minimum, 4.5 s maximum)
+      await page.waitForFunction((want) => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === want, i < 2 ? 'playing' : 'gameover', { timeout: 8000 });
+      await page.waitForTimeout(150);
     }
     expect((await snapshot(page)).mode).toBe('gameover');
     expect(await inUI(page, (u) => u.overlay?.kind)).toBe('gameover');
@@ -211,16 +216,20 @@ test.describe('audio behaviour', () => {
     expect(a.available).toHaveProperty('waaaaw');
   });
 
-  test('alternate running clip pauses/ducks the main track, switches to the song animation, then the main track resumes', async ({ page }) => {
+  test('the short running reaction only ducks the soundtrack (never pauses or restarts it) and switches to the song animation', async ({ page }) => {
     await openGame(page);
     await press(page, 'ArrowRight', 60);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1200);
+    const before = await audioDebug(page);
     const started = await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.forceAltRun());
     expect(started).toBe(true);
     await page.waitForTimeout(150);
     let a = await audioDebug(page);
     expect(a.voice).toBe('altRun');
-    expect(a.holds).toContain('voice');
+    expect(a.holds).not.toContain('voice'); // the soundtrack is never paused for it
+    expect(a.ducked).toBe(true);
+    expect(a.musicPlaying || a.synthMusic).toBe(true);
+    if (before.suppliedMusic) expect(a.musicTime).toBeGreaterThanOrEqual(before.musicTime);
     expect(await inGame(page, (s) => s.player.songMode)).toBe(true);
     await inGame(page, (s) => { s.inputCtl.override = { right: true }; });
     await page.waitForTimeout(500);
@@ -245,9 +254,10 @@ test.describe('audio behaviour', () => {
     const a = await audioDebug(page);
     expect(['out1', 'out2']).toContain(a.voice);
     expect(a.holds).not.toContain('voice');
-    await page.waitForTimeout(1800);
+    // control returns once the defeat clip has finished (1.5 s minimum, <= 4.5 s): the final frame is held meanwhile
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 6000 });
     const sn = await snapshot(page);
-    expect(sn.mode).toBe('playing'); // control returned after the animation regardless of clip length
+    expect(sn.mode).toBe('playing');
     expect((await audioDebug(page)).holds).not.toContain('defeat');
   });
 

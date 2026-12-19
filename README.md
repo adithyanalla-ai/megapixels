@@ -34,6 +34,7 @@ is needed.
 | --- | --- | --- |
 | Move | ← → / A D | Touch and drag left / right; keep the finger down to keep running; reverse to turn; lift to stop |
 | Jump (hold = higher) | Space / ↑ / W | Quick tap anywhere, or swipe up (up-left / up-right also run); keep the finger down for a higher jump; a second finger can tap to jump while the first keeps running |
+| Double jump | press jump again in the air | Another tap or separate swipe up while airborne (second finger, or the same finger after a small downward re-arm); a third is ignored until you land |
 | Enter secret tunnel | ↓ / S | Swipe down while standing at the entrance ("Swipe down" prompt) |
 | Pause | P / Esc | pause icon |
 | Mute | M | speaker icon |
@@ -88,10 +89,18 @@ fire after a restart, master/music/sfx volume, mute, auto-pause on tab hide, and
 
 | Slot | File | Behaviour |
 | --- | --- | --- |
-| Main soundtrack | `running.mp3` | Starts only after the first user interaction; never restarted on jump/turn |
-| Alternate clip | `running-alt.mp3` (from the supplied `Runnning.mp3`) | Every 25–40 s of *active* running: ducks the main track, switches to the song-running animation, then main resumes |
-| Defeat 1 / 2 | `out-1.mp3` / `out-2.mp3` | Alternate on each lost life with DEFEAT_01 / DEFEAT_02; player is not forced to wait for the clip |
-| Waaaaw reaction | `waaaaw.mp3` (**not supplied**) | Falls back to an original synthesised chime + the REWARD_REACTION animation |
+| Running music | `running.mp3` (supplied `Running-[AudioTrimmer.com].mp3`, ~38 s) | The one looping gameplay soundtrack. Starts after the first user interaction; never two at once; pauses/resumes at the same position; never restarted on jump/turn (only a new run restarts it) |
+| Running reaction | `running-alt.mp3` (supplied `Runnning-…`, three n's, ~1.1 s) | **Not a soundtrack.** An occasional comedic reaction while actively running, at a random 25–45 s interval. It only *ducks* the soundtrack (quick dip, ~0.6 s smooth recovery); the soundtrack is never paused or restarted. One reaction at a time; any defeat or reward clip outranks it |
+| Defeat 1 / 2 | `out-1.mp3` (`Out 1-…`, 1.25 s) / `out-2.mp3` (`Out 2-…`, 3.11 s) | Alternate on each lost life with DEFEAT_01 / DEFEAT_02. Running music stops immediately, the clip plays exactly once (duplicate defeat events are ignored) and the defeat pose holds its last frame. Control returns when the clip ends (1.5–3.6 s), **or immediately on Space** (desktop, after 0.35 s) / **a deliberate tap** (touch, after 0.65 s), which also cancels the clip. The skip, the timer and restart all go through one guarded `endDefeat`, so a stale callback can never respawn twice or replay audio |
+| Waaaaw reaction | `waaaaw.mp3` (**not supplied**) | Plays once with the REWARD_REACTION animation while music ducks temporarily; missing file → synthesised chime, no errors |
+
+Browser rules: the `AudioContext` and every `<audio>` element are unlocked on the first click / tap / key press /
+Start Game (each element is primed with a muted play-then-pause so iOS Safari allows later programmatic playback);
+a rejected `play()` (autoplay policy) is retried on the next gesture instead of failing. Nothing starts before an
+interaction. Mute is persisted.
+
+The supplied files have `[AudioTrimmer.com]` in their names (and `Runnning` has a typo); `npm run audio:copy`
+normalises them into the lowercase names above, so the source filenames never reach the code or the deployed URLs.
 
 All gameplay SFX and the fallback music loop are generated at runtime with WebAudio (original, no samples).
 Availability of each MP3 is probed (HEAD request); anything missing degrades to the synthesised version with no
@@ -104,8 +113,20 @@ distribute at `public/assets/audio/waaaaw.mp3`; no code change is needed.
 
 1. **Audio.** The four supplied MP3s appear to be a commercial film song and film-meme clips. They are **git-ignored by
    default** (`public/assets/audio/*.mp3`, `assets-original/*.mp3` in `.gitignore`). A deployment built from a fresh
-   clone therefore ships with the synthesised audio. Once you have confirmed you may distribute the recordings,
-   remove those two ignore lines, run `npm run audio:copy`, and commit the files.
+   clone therefore ships with the synthesised audio (verified: a build of a fresh checkout contains no MP3s, the
+   probe finds nothing, and the game plays the WebAudio soundtrack and defeat sounds with no errors).
+   Once the project owner has confirmed the distribution rights, commit **only the four production files** and keep
+   `assets-original/` ignored so the bracketed originals and duplicates never reach git: add these lines under the
+   existing `public/assets/audio/*.mp3` rule in `.gitignore` (or delete that rule), run `npm run audio:copy`, then
+   `git add -f` is not needed:
+   ```
+   !public/assets/audio/running.mp3
+   !public/assets/audio/running-alt.mp3
+   !public/assets/audio/out-1.mp3
+   !public/assets/audio/out-2.mp3
+   ```
+   Afterwards `git ls-files public/assets/audio` must list exactly those four files and `npm run build` must put the
+   same four in `dist/assets/audio/`.
 2. **Likeness.** The character art depicts a real, identifiable public figure. The PNGs are **not** gated — the game
    cannot run without them — so confirm you have the right to publish that likeness before pushing to a public repo
    or deploying publicly.
@@ -147,14 +168,43 @@ Levels are authored as data (`src/game/levels/world1-1.ts`) behind a registry (`
 
 ## Verification status
 
-These are the results of commands actually executed on the final tree:
+These are the results of commands actually executed on the final tree (all from a clean run, after the last code change):
 
-- `npm ci`, `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed.
-- `npm test` — 8 files, **77 tests passed** (includes the pure gesture-engine and control-preference tests).
-- Playwright (`npm run test:e2e`) — **81 tests passed** (desktop flow/audio/gameplay/physics; on mobile landscape and
-  portrait, 25 gesture tests driven by real multitouch through the browser's input pipeline).
-- `npm audit --omit=dev` — 0 vulnerabilities. `npm audit` reports 6 in dev-only test tooling (vitest/esbuild dev
-  server); they do not ship in the build.
+- `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed; `dist/assets/audio/` holds the four
+  MP3s in a local build.
+- `npm test` — 8 files, **88 tests passed** (movement/double-jump rules, level-integrity guard, gestures, audio arbitration).
+- `npm run test:e2e` — **123 passed, 0 failed** (desktop 63; mobile landscape 30; mobile portrait 30), including the new
+  double-jump regression/level-integrity specs, audio/defeat-skip specs and the mobile multitouch specs.
+- `npm run screenshots` — 3 passed (desktop, mobile landscape, mobile portrait).
+- Fresh-checkout build (only git-tracked files, so **no MP3s**): `dist` contains 0 MP3s; a smoke run played the synthesised
+  soundtrack, a defeat and a respawn with no page errors and no failed requests.
+- A clean run needed test fixes: three tests had fixed waits that predate the defeat pose lasting as long as its clip,
+  and four swipe tests raced the slow CDP touch events; all were rewritten to wait on game state.
+- Audio is verified through element state and HTTP responses only. **Audible playback has not been verified.**
+- `npm audit --omit=dev` — 0 vulnerabilities (re-checked on this tree).
+
+## Manual verification still required (not possible in headless CI)
+
+- **Audible playback** of `running.mp3`, the 1.1 s reaction, `out-1.mp3`/`out-2.mp3`: all automated checks read element
+  state (`paused`, `currentTime`, ducking flag, which clips are playing), never actual sound.
+- **iOS Safari (iPhone) and Android Chrome on real devices:** first-tap audio unlock, `AudioContext` resume after
+  locking/unlocking the phone and after a call or Siri interruption, silent-switch behaviour, background-tab pause.
+- **Gesture feel on glass:** swipe/tap thresholds (`DEFAULT_GESTURE_CONFIG`), the 0.65 s tap-to-continue protection
+  after a defeat, double-jump timing with real thumbs, notch/safe-area layout, pull-to-refresh and edge-swipe back
+  gestures inside the playfield, landscape/portrait rotation mid-run.
+- **The deployed site** once the four MP3s are cleared and committed: open the Vercel URL, hit `/assets/audio/running.mp3`
+  etc. directly (each must return `audio/mpeg`, not the SPA's HTML), then play through a defeat and a reaction.
+
+## Double jump
+
+`PHYSICS.maxJumps = 2`, `doubleJumpVelocity = -265` (first jump unchanged at -340, so every existing gap/validator
+check still holds). The air jump is weaker: measured best-case double-jump height is ~89 px (one jump ≈ 57 px). It was
+-300 (≈99 px) until a level-integrity test showed that could reach the Dappu-only reward platform (96 px up) without the
+drum; at -265 that platform needs the drum again, while wooden steps up to 84 px are still reachable. The 320 px final
+gap still cannot be cleared without the pE steps, and the level walls hold (all tested). Walking off a ledge or a drum/stomp bounce counts as the
+first jump (one air jump remains); landing on ground, floating or moving platforms resets the counter; holding the key
+never chains jumps. The second jump spawns a small dust puff (`fx_dust` from the existing atlas) and reuses the
+existing jump frames. Level data was not changed.
 
 ## Known limitations
 

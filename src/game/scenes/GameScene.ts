@@ -64,6 +64,11 @@ export class GameScene extends Phaser.Scene {
   private shake = 0;
   private tickFrame = 0;
   private respawnTimer?: Phaser.Time.TimerEvent;
+  /** What happens when the defeat pose ends (respawn / game over). Cleared when it runs, so it can only ever run once. */
+  private defeatAction: (() => void) | null = null;
+  private defeatAtMs = 0;
+  private defeatSeq = 0;
+  private defeatPrevJump = false;
   private pitFalls = 0;
   private deathAtRespawn = false;
   private unsub: Array<() => void> = [];
@@ -78,6 +83,7 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.level = world11;
     this.mode = 'playing';
+    this.defeatAction = null;
     this.inBonus = false;
     this.checkpointReached = false;
     this.paused = false;
@@ -479,6 +485,8 @@ export class GameScene extends Phaser.Scene {
     bus.emit('lifeLost', { variant });
     bus.emit('sfx', 'lifeLost');
     this.deathAtRespawn = reason === 'pit';
+    // hold the final defeat frame for as long as the (meme) clip keeps playing
+    const holdMs = audio.defeatHoldMs(variant);
     if (reason === 'pit') {
       this.pitFalls += 1;
       // pit death: continue the defeat at the respawn point (the fall happens off-screen)
@@ -486,16 +494,57 @@ export class GameScene extends Phaser.Scene {
     }
     this.player.defeat(variant);
     this.player.arcade.setGravityY(0);
-    if (gameOver) {
-      bus.emit('gameOver', undefined);
-      this.respawnTimer = this.time.delayedCall(1500, () => {
-        this.mode = 'gameover';
-        persistence.recordBestScore(this.state.score);
-        this.game.events.emit('mp:gameover', this.stats());
-      });
-    } else {
-      this.respawnTimer = this.time.delayedCall(1500, () => this.respawn());
+    if (gameOver) bus.emit('gameOver', undefined);
+    this.defeatAction = gameOver
+      ? () => {
+          this.mode = 'gameover';
+          persistence.recordBestScore(this.state.score);
+          this.game.events.emit('mp:gameover', this.stats());
+        }
+      : () => this.respawn();
+    this.defeatAtMs = this.time.now;
+    this.defeatSeq = touchState.gesture.jumpSeq;
+    this.defeatPrevJump = true;
+    this.respawnTimer?.remove();
+    this.respawnTimer = this.time.delayedCall(holdMs, () => this.endDefeat(false));
+  }
+
+  /** Input-protection interval before a defeat can be skipped (long on touch: no accidental skips). */
+  private static readonly SKIP_PROTECT_MS = { keyboard: 350, touch: 650 };
+
+  /**
+   * Ends the defeat pose exactly once, whether the timer ran out or the player chose to continue.  A skipped
+   * defeat cancels its audio at once; a stale timer finds `defeatAction` already null and does nothing.
+   */
+  private endDefeat(skipped: boolean): void {
+    const action = this.defeatAction;
+    if (!action || this.mode !== 'defeat') return;
+    this.defeatAction = null;
+    this.respawnTimer?.remove();
+    this.respawnTimer = undefined;
+    this.prompt.setVisible(false);
+    if (skipped) audio.cancelVoice();
+    action();
+  }
+
+  private updateDefeatSkip(): void {
+    if (!this.defeatAction) return;
+    const touch = touchState.lastInput === 'touch';
+    const protect = touch ? GameScene.SKIP_PROTECT_MS.touch : GameScene.SKIP_PROTECT_MS.keyboard;
+    const elapsed = this.time.now - this.defeatAtMs;
+    const key = this.inputCtl.anyActionJustPressed();
+    const jumpNow = touchState.jump;
+    const tapped = touchState.gesture.jumpSeq !== this.defeatSeq || (jumpNow && !this.defeatPrevJump);
+    this.defeatPrevJump = jumpNow;
+    if (elapsed < protect) {
+      // taps / presses during the protection interval are swallowed, not queued
+      this.defeatSeq = touchState.gesture.jumpSeq;
+      return;
     }
+    if (!this.prompt.visible) {
+      this.prompt.setVisible(true).setText(touch ? 'TAP TO CONTINUE' : 'SPACE TO CONTINUE').setPosition(this.player.x, S - 70);
+    }
+    if (key || tapped) this.endDefeat(true);
   }
 
   private respawnPoint(): number {
@@ -702,6 +751,8 @@ export class GameScene extends Phaser.Scene {
       pl.step(dt, input);
     }
 
+    if (this.mode === 'defeat') this.updateDefeatSkip();
+
     if (this.mode === 'playing') {
       this.updateInteractions(input.downPressed, time);
       this.updateEnemies(dt);
@@ -866,6 +917,7 @@ export class GameScene extends Phaser.Scene {
   /** Called by UIScene. */
   restartRun(): void {
     resetTouchState();
+    this.defeatAction = null;
     this.respawnTimer?.remove();
     this.scene.restart();
   }

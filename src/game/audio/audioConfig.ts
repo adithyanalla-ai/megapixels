@@ -7,6 +7,8 @@
  * VITE_USE_SUPPLIED_AUDIO=false — the game plays original synthesised substitutes through the same slots.
  */
 export type VoiceSlot = 'altRun' | 'out1' | 'out2' | 'waaaaw';
+/** The looping gameplay soundtrack. (`running-alt.mp3` is a ~1.1 s comedic reaction, not a track: see the `altRun` voice.) */
+export type MusicTrackId = 'running';
 export type Priority = 'low' | 'mid' | 'high';
 
 export const PRIORITY_RANK: Record<Priority, number> = { low: 1, mid: 2, high: 3 };
@@ -24,7 +26,16 @@ export interface VoiceConfig {
 }
 
 export const AUDIO_CONFIG = {
-  music: { src: 'assets/audio/running.mp3', volume: 1 },
+  /**
+   * Supplied files (normalised names; `npm run audio:copy` maps the original "Running-[AudioTrimmer.com].mp3" etc.):
+   *   Running-[AudioTrimmer.com].mp3   -> running.mp3      (long loop, ~38 s)
+   *   Runnning-[AudioTrimmer.com].mp3  -> running-alt.mp3  (short ~1.1 s reaction, played now and then while running)
+   *   Out 1-[AudioTrimmer.com].mp3     -> out-1.mp3        (~1.25 s)
+   *   Out 2-[AudioTrimmer.com].mp3     -> out-2.mp3        (~3.1 s)
+   */
+  musicTracks: [{ id: 'running', src: 'assets/audio/running.mp3' }] as Array<{ id: MusicTrackId; src: string }>,
+  /** Clip lengths (ms) used until the browser reports the real duration; the defeat pause waits for the clip. */
+  clipMs: { out1: 1254, out2: 3109 } as Partial<Record<VoiceSlot, number>>,
   voices: {
     altRun: { src: 'assets/audio/running-alt.mp3', priority: 'mid', volume: 1 },
     out1: { src: 'assets/audio/out-1.mp3', priority: 'high', volume: 1 },
@@ -33,8 +44,8 @@ export const AUDIO_CONFIG = {
     // picked up automatically (the file is probed; a missing file simply keeps the visual reaction + chime).
     waaaaw: { src: 'assets/audio/waaaaw.mp3', priority: 'mid', probe: true, cooldownMs: 6000, volume: 1 },
   } satisfies Record<VoiceSlot, VoiceConfig>,
-  /** Active-gameplay seconds between alternate running clips. */
-  altRunIntervalSec: [25, 40] as [number, number],
+  /** Active-gameplay seconds between the short running reactions (random in this range each time). */
+  altRunIntervalSec: [25, 45] as [number, number],
 };
 
 export type SfxName =

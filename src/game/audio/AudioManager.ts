@@ -1,6 +1,6 @@
 import { Persistence, type AudioPrefs } from '../storage/storage';
 import { Emitter } from '../utils/emitter';
-import { AUDIO_CONFIG, USE_SUPPLIED_AUDIO, type SfxName, type VoiceSlot } from './audioConfig';
+import { AUDIO_CONFIG, USE_SUPPLIED_AUDIO, type MusicTrackId, type SfxName, type VoiceSlot } from './audioConfig';
 import { AltRunScheduler, DefeatPicker, VoiceArbiter, type VoiceClaim } from './VoiceArbiter';
 import { Synth } from './Synth';
 
@@ -36,9 +36,13 @@ export class AudioManager extends Emitter<AudioEvents> {
   private unlocked = false;
   private runToken = 0;
 
-  private musicEl: HTMLAudioElement | null = null;
-  private musicRouted = false;
+  /** one element per running track; only `currentTrack` may ever be playing */
+  private musicEls = new Map<MusicTrackId, HTMLAudioElement>();
+  private trackAvail: Record<MusicTrackId, boolean> = { running: false };
+  private currentTrack: MusicTrackId | null = null;
   private musicWanted = false;
+  private ducked = false;
+  private primed = new WeakSet<HTMLAudioElement>();
   private holds = new Set<Hold>();
   private voiceEls = new Map<VoiceSlot, HTMLAudioElement>();
   private routed = new WeakSet<HTMLAudioElement>();
@@ -69,27 +73,33 @@ export class AudioManager extends Emitter<AudioEvents> {
   // availability + unlock
   private async probe(): Promise<void> {
     if (!USE_SUPPLIED_AUDIO || typeof fetch === 'undefined') return;
-    const check = async (key: 'music' | VoiceSlot, src: string | null) => {
-      if (!src) return;
+    const exists = async (src: string | null): Promise<boolean> => {
+      if (!src) return false;
       try {
         const r = await fetch(base(src), { method: 'HEAD' });
         const type = r.headers.get('content-type') ?? '';
-        this.available[key] = r.ok && /audio|mpeg|octet-stream/.test(type) && !/html/.test(type);
+        return r.ok && /audio|mpeg|octet-stream/.test(type) && !/html/.test(type);
       } catch {
-        this.available[key] = false;
+        return false;
       }
     };
     await Promise.all([
-      check('music', AUDIO_CONFIG.music.src),
-      ...(Object.entries(AUDIO_CONFIG.voices) as [VoiceSlot, { src: string | null }][]).map(([k, v]) => check(k, v.src)),
+      ...AUDIO_CONFIG.musicTracks.map(async (t) => { this.trackAvail[t.id] = await exists(t.src); }),
+      ...(Object.entries(AUDIO_CONFIG.voices) as [VoiceSlot, { src: string | null }][]).map(async ([k, v]) => { this.available[k] = await exists(v.src); }),
     ]);
-    this.note(`probe ${JSON.stringify(this.available)}`);
+    this.available.music = Object.values(this.trackAvail).some(Boolean);
+    this.note(`probe ${JSON.stringify(this.available)} tracks ${JSON.stringify(this.trackAvail)}`);
+    this.preload();
+    this.applyMusic();
   }
 
   /** Must be called from a user gesture (pointerdown / keydown). Safe to call repeatedly. */
   unlock(): void {
     if (this.unlocked) {
       void this.ctx?.resume();
+      this.primeElements();
+      // A previous play() may have been refused by the browser (autoplay policy); this gesture lets it through.
+      this.applyMusic();
       return;
     }
     const AC: typeof AudioContext | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -113,6 +123,7 @@ export class AudioManager extends Emitter<AudioEvents> {
     void c.resume();
     this.unlocked = true;
     this.note('unlocked');
+    this.primeElements();
     this.applyMusic();
     this.emit('stateChanged', undefined);
   }
@@ -130,10 +141,10 @@ export class AudioManager extends Emitter<AudioEvents> {
     this.musicBus.gain.setTargetAtTime(this.prefs.music, t, 0.01);
     this.sfxBus.gain.setTargetAtTime(this.prefs.sfx, t, 0.01);
     this.voiceBus.gain.setTargetAtTime(1, t, 0.01);
-    for (const el of [this.musicEl, ...this.voiceEls.values()]) {
-      if (el && !this.routed.has(el)) {
+    for (const el of [...this.musicEls.values(), ...this.voiceEls.values()]) {
+      if (!this.routed.has(el)) {
         el.muted = this.prefs.muted;
-        el.volume = Math.min(1, this.prefs.master * (el === this.musicEl ? this.prefs.music : 1));
+        el.volume = Math.min(1, this.prefs.master * ([...this.musicEls.values()].includes(el) ? this.prefs.music : 1));
       }
     }
   }
@@ -175,9 +186,12 @@ export class AudioManager extends Emitter<AudioEvents> {
     this.musicWanted = false;
     this.holds.clear();
     this.altRun.reset();
+    // a new run restarts the soundtrack from the top
+    this.currentTrack = null;
     this.applyMusic();
-    if (this.musicEl) this.musicEl.currentTime = 0;
+    for (const el of this.musicEls.values()) el.currentTime = 0;
     this.synth?.stopMusic();
+    this.setDuck(false);
     this.note(`newRun ${this.runToken}`);
     return this.runToken;
   }
@@ -198,12 +212,13 @@ export class AudioManager extends Emitter<AudioEvents> {
   stopMusic(): void {
     this.musicWanted = false;
     this.applyMusic();
-    if (this.musicEl) this.musicEl.currentTime = 0;
+    for (const el of this.musicEls.values()) el.currentTime = 0;
     this.synth?.stopMusic();
   }
 
   /** Resume the soundtrack after a defeat (position is kept). */
   resumeMusicAfterDefeat(): void {
+    this.cancelVoice(); // the defeat clip never bleeds into the respawned run
     this.holds.delete('defeat');
     this.applyMusic();
   }
@@ -220,53 +235,106 @@ export class AudioManager extends Emitter<AudioEvents> {
     this.applyMusic();
   }
 
-  private ensureMusicEl(): HTMLAudioElement | null {
-    if (!this.musicEl) {
-      const el = new Audio();
-      el.src = base(AUDIO_CONFIG.music.src);
+  /** Create (and start loading) every audio element up front; nothing is played here. */
+  private preload(): void {
+    if (typeof Audio === 'undefined' || !USE_SUPPLIED_AUDIO) return;
+    for (const t of AUDIO_CONFIG.musicTracks) if (this.trackAvail[t.id]) this.musicEl(t.id);
+    for (const slot of Object.keys(AUDIO_CONFIG.voices) as VoiceSlot[]) this.voiceEl(slot);
+  }
+
+  /**
+   * iOS Safari / Chrome only allow element.play() inside a user gesture unless the element was already started by
+   * one.  On the first gestures we start every element *muted* and pause it again, which "unlocks" it so the
+   * soundtrack can start later from game code (scene start, respawn).  Nothing is audible and nothing starts
+   * before a gesture.
+   */
+  private primeElements(): void {
+    const els = [...this.musicEls.values(), ...this.voiceEls.values()];
+    for (const el of els) {
+      if (this.primed.has(el) || !el.paused) continue;
+      this.primed.add(el);
+      const restore = () => { el.muted = this.routed.has(el) ? false : this.prefs.muted; };
+      el.muted = true;
+      el.play().then(() => {
+        if (!this.isIntended(el)) { el.pause(); el.currentTime = 0; }
+        restore();
+      }).catch(() => { restore(); this.primed.delete(el); });
+    }
+  }
+
+  private isIntended(el: HTMLAudioElement): boolean {
+    const track = this.currentTrack ? this.musicEls.get(this.currentTrack) : null;
+    if (el === track && this.musicWanted && this.holds.size === 0) return true;
+    const v = this.arbiter.active;
+    return !!v && this.voiceEls.get(v.slot) === el;
+  }
+
+  private musicEl(id: MusicTrackId): HTMLAudioElement | null {
+    let el = this.musicEls.get(id);
+    if (!el) {
+      const cfg = AUDIO_CONFIG.musicTracks.find((t) => t.id === id);
+      if (!cfg || typeof Audio === 'undefined') return null;
+      el = new Audio();
+      el.src = base(cfg.src);
       el.loop = true;
       el.preload = 'auto';
       el.addEventListener('error', () => {
-        this.available.music = false;
-        this.note('music error -> synth');
+        this.trackAvail[id] = false;
+        if (this.currentTrack === id) this.currentTrack = null;
+        this.note(`music ${id} error -> next track / synth`);
         this.applyMusic();
       });
-      this.musicEl = el;
+      this.musicEls.set(id, el);
     }
-    if (this.ctx && !this.musicRouted && this.musicEl) {
+    if (this.ctx && !this.routed.has(el)) {
       try {
-        this.ctx.createMediaElementSource(this.musicEl).connect(this.duck);
-        this.musicRouted = true;
-        this.routed.add(this.musicEl);
+        this.ctx.createMediaElementSource(el).connect(this.duck);
+        this.routed.add(el);
       } catch {
         /* keep element volume control */
       }
     }
-    return this.musicEl;
+    return el;
+  }
+
+  /** The gameplay soundtrack: the first available looping track (`running.mp3`). */
+  private pickTrack(): MusicTrackId | null {
+    const id = AUDIO_CONFIG.musicTracks.map((t) => t.id).find((t) => this.trackAvail[t]) ?? null;
+    if (id) this.note(`track ${id}`);
+    return id;
+  }
+
+  get track(): MusicTrackId | null {
+    return this.currentTrack;
   }
 
   private applyMusic(): void {
     if (!this.unlocked) return;
     const shouldPlay = this.musicWanted && this.holds.size === 0;
-    const useFile = USE_SUPPLIED_AUDIO && this.available.music;
+    // Never two tracks at once: everything except the chosen one is paused first.
+    for (const [id, el] of this.musicEls) if (id !== this.currentTrack && !el.paused) el.pause();
     if (!shouldPlay) {
-      this.musicEl?.pause();
+      if (this.currentTrack) this.musicEls.get(this.currentTrack)?.pause();
       this.synth?.pauseMusic();
       return;
     }
-    if (useFile) {
+    if (USE_SUPPLIED_AUDIO && this.currentTrack === null) this.currentTrack = this.pickTrack();
+    const id = this.currentTrack;
+    if (USE_SUPPLIED_AUDIO && id) {
       this.synth?.pauseMusic();
-      const el = this.ensureMusicEl();
+      const el = this.musicEl(id);
       if (el && el.paused) {
         const token = this.runToken;
-        el.play().catch(() => {
+        el.play().catch((err: unknown) => {
           if (token !== this.runToken) return;
-          this.available.music = false;
+          // Autoplay refusal is temporary (the next gesture retries via unlock()); a real failure drops the file.
+          if ((err as { name?: string })?.name === 'NotAllowedError') { this.note('music play blocked, will retry on next gesture'); return; }
+          this.trackAvail[id] = false;
+          this.currentTrack = null;
           this.applyMusic();
         });
       }
     } else {
-      this.musicEl?.pause();
       this.synth?.startMusic();
     }
   }
@@ -324,10 +392,8 @@ export class AudioManager extends Emitter<AudioEvents> {
     const token = this.runToken;
     this.note(`voice ${slot}`);
 
-    if (slot === 'altRun') {
-      this.hold('voice');
-      this.emit('altRunStart', undefined);
-    }
+    // The short running reaction never pauses or restarts the soundtrack: it only dips under it (see setDuck).
+    if (slot === 'altRun') this.emit('altRunStart', undefined);
 
     const el = this.voiceEl(slot);
     if (el && this.hasVoice(slot)) {
@@ -350,14 +416,16 @@ export class AudioManager extends Emitter<AudioEvents> {
         if (this.arbiter.release(claim.id)) this.afterVoice(slot);
       }, ms);
     }
-    this.setDuck(slot !== 'altRun');
+    this.setDuck(true);
     this.emit('stateChanged', undefined);
     return true;
   }
 
   /** Lower the music under a spoken/meme clip so the clip stays intelligible. */
   private setDuck(on: boolean): void {
-    if (this.ctx) this.duck.gain.setTargetAtTime(on ? 0.35 : 1, this.ctx.currentTime, 0.05);
+    this.ducked = on;
+    // quick dip, smooth (~0.6 s) recovery
+    if (this.ctx) this.duck.gain.setTargetAtTime(on ? 0.3 : 1, this.ctx.currentTime, on ? 0.04 : 0.2);
   }
 
   private afterVoice(slot: VoiceSlot): void {
@@ -367,7 +435,6 @@ export class AudioManager extends Emitter<AudioEvents> {
       this.voiceTimer = null;
     }
     if (slot === 'altRun') {
-      this.release('voice');
       this.altRun.reset();
       this.emit('altRunEnd', undefined);
     }
@@ -385,10 +452,7 @@ export class AudioManager extends Emitter<AudioEvents> {
       clearTimeout(this.voiceTimer);
       this.voiceTimer = null;
     }
-    if (claim.slot === 'altRun') {
-      this.release('voice');
-      this.emit('altRunEnd', undefined);
-    }
+    if (claim.slot === 'altRun') this.emit('altRunEnd', undefined);
   }
 
   /** Stop whatever recording is playing (restart / respawn / exit). */
@@ -398,6 +462,7 @@ export class AudioManager extends Emitter<AudioEvents> {
       this.stopVoiceClaim(cur);
       this.arbiter.clear();
     }
+    this.setDuck(false);
     this.emit('stateChanged', undefined);
   }
 
@@ -421,9 +486,20 @@ export class AudioManager extends Emitter<AudioEvents> {
   }
 
   lifeLost(variant: 1 | 2): void {
+    // One defeat clip per defeat: a duplicate event while the 'defeat' hold is still set must not replay it.
+    if (this.holds.has('defeat')) { this.note('lifeLost ignored (duplicate)'); return; }
     this.holds.add('defeat');
-    this.applyMusic();
+    this.applyMusic(); // running music stops immediately
     this.playVoice(variant === 1 ? 'out1' : 'out2', 'lifeLost');
+  }
+
+  /** How long the defeat pose is held: at least the classic 1.5 s, or until the defeat clip has finished. */
+  defeatHoldMs(variant: 1 | 2): number {
+    const slot: VoiceSlot = variant === 1 ? 'out1' : 'out2';
+    if (!this.hasVoice(slot)) return 1500;
+    const d = this.voiceEls.get(slot)?.duration;
+    const ms = d && Number.isFinite(d) ? d * 1000 : AUDIO_CONFIG.clipMs[slot] ?? 1500;
+    return Math.min(3600, Math.max(1500, ms + 250));
   }
 
   /** Game over: music is silenced; the defeat clip (if any) keeps playing. */
@@ -489,13 +565,21 @@ export class AudioManager extends Emitter<AudioEvents> {
       musicWanted: this.musicWanted,
       holds: [...this.holds],
       suppliedMusic: USE_SUPPLIED_AUDIO && this.available.music,
-      musicPlaying: !!this.musicEl && !this.musicEl.paused,
-      musicTime: this.musicEl?.currentTime ?? 0,
+      musicPlaying: this.playingTracks().length > 0,
+      playingTracks: this.playingTracks(),
+      track: this.currentTrack,
+      ducked: this.ducked,
+      musicTime: (this.currentTrack ? this.musicEls.get(this.currentTrack)?.currentTime : 0) ?? 0,
+      voicePlaying: [...this.voiceEls.entries()].filter(([, e]) => !e.paused).map(([k]) => k),
       synthMusic: !(USE_SUPPLIED_AUDIO && this.available.music) && this.musicWanted && this.holds.size === 0,
       voice: this.arbiter.active?.slot ?? null,
       available: { ...this.available },
       log: [...this.log],
     };
+  }
+
+  private playingTracks(): MusicTrackId[] {
+    return [...this.musicEls.entries()].filter(([, e]) => !e.paused).map(([k]) => k);
   }
 
   /** Resolves once availability probing is complete (used by tests). */
