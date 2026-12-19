@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, PHYSICS, SPRITE_SCALE } from '../config/constants';
+import { dust } from './fx';
+import { bus } from '../services';
 import { MovementModel, type MoveInput } from '../physics/MovementModel';
 
 export type PlayerState =
@@ -109,9 +111,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     else if (eff.right && !eff.left) this.facing = 1;
     this.setFlipX(this.facing === -1);
 
-    if (out.jumped) {
+    if (out.jumped || out.doubleJumped) {
       this.jumpStartMs = 70;
       this.landingMs = 0;
+    }
+    if (out.doubleJumped) {
+      // same jump frames as the first jump, plus a small dust puff under the feet and the jump blip
+      dust(this.scene, this.x, body.bottom, 3);
+      bus.emit('sfx', 'jump');
     }
     if (out.landed && !this.lastGrounded) this.landingMs = 90;
     this.lastGrounded = this.grounded;

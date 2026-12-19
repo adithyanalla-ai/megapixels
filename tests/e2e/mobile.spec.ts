@@ -132,6 +132,44 @@ test.describe('gesture controls (default mobile scheme)', () => {
     expect((await jumpRec(page)).jumps).toBe(2);
   });
 
+  const jc = (page: Page) => inGame(page, (sc) => sc.player.model.jumpCount as number);
+
+  test('double jump: two separate upward swipes in the air; a third swipe is ignored; landing resets', async ({ page }) => {
+    const [x, y] = await thumb(page);
+    await f.swipe(1, [x, y + 70], [x + 2, y], 70, true);
+    expect(await jc(page)).toBe(1);
+    await f.swipe(1, [x, y + 70], [x + 2, y], 70, true); // separate swipe while airborne
+    expect(await jc(page)).toBe(2);
+    await f.swipe(1, [x, y + 70], [x + 2, y], 70, true);
+    expect(await jc(page)).toBe(2); // blocked third
+    await page.waitForTimeout(1600);
+    expect((await snapshot(page)).grounded).toBe(true);
+    expect(await jc(page)).toBe(0);
+    expect((await jumpRec(page)).jumps).toBe(1); // one take-off from the ground, the second was airborne
+  });
+
+  test('double jump: a second-finger tap in mid-air, and the same finger up-down-up', async ({ page }) => {
+    const [x, y] = await thumb(page);
+    const s = await surface(page);
+    await f.tap(1, x, y, 40);
+    await page.waitForTimeout(50);
+    expect(await jc(page)).toBe(1);
+    await f.tap(2, s.vw * 0.7, y, 40);
+    await page.waitForTimeout(30);
+    expect(await jc(page)).toBe(2);
+    await page.waitForTimeout(1700);
+    expect(await jc(page)).toBe(0);
+    // same finger: up (jump), down re-arm, up (air jump)
+    await f.down(1, x, y + 40);
+    await f.drag(1, [x + 1, y], 70);
+    await f.drag(1, [x + 1, y + 50], 70);
+    await f.drag(1, [x + 1, y - 10], 70);
+    expect(await jc(page)).toBe(2);
+    await f.up(1);
+    await page.waitForTimeout(1700);
+    expect(await jc(page)).toBe(0);
+  });
+
   test('a second-finger tap jumps during a run; lifting it does not cancel the first finger', async ({ page }) => {
     const [x, y] = await thumb(page);
     await f.swipe(1, [x, y], [x + 70, y], 110, false);

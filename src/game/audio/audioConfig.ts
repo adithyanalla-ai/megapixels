@@ -7,6 +7,8 @@
  * VITE_USE_SUPPLIED_AUDIO=false — the game plays original synthesised substitutes through the same slots.
  */
 export type VoiceSlot = 'altRun' | 'out1' | 'out2' | 'waaaaw';
+/** The two supplied running tracks; the game alternates between them from one gameplay session to the next. */
+export type MusicTrackId = 'running' | 'runningAlt';
 export type Priority = 'low' | 'mid' | 'high';
 
 export const PRIORITY_RANK: Record<Priority, number> = { low: 1, mid: 2, high: 3 };
@@ -24,7 +26,19 @@ export interface VoiceConfig {
 }
 
 export const AUDIO_CONFIG = {
-  music: { src: 'assets/audio/running.mp3', volume: 1 },
+  /**
+   * Supplied files (normalised names; `npm run audio:copy` maps the original "Running-[AudioTrimmer.com].mp3" etc.):
+   *   Running-[AudioTrimmer.com].mp3   -> running.mp3      (long loop, ~38 s)
+   *   Runnning-[AudioTrimmer.com].mp3  -> running-alt.mp3  (short ~1.1 s clip, also used as the alternate running clip)
+   *   Out 1-[AudioTrimmer.com].mp3     -> out-1.mp3        (~1.25 s)
+   *   Out 2-[AudioTrimmer.com].mp3     -> out-2.mp3        (~3.1 s)
+   */
+  musicTracks: [
+    { id: 'running', src: 'assets/audio/running.mp3' },
+    { id: 'runningAlt', src: 'assets/audio/running-alt.mp3' },
+  ] as Array<{ id: MusicTrackId; src: string }>,
+  /** Clip lengths (ms) used until the browser reports the real duration; the defeat pause waits for the clip. */
+  clipMs: { out1: 1254, out2: 3109 } as Partial<Record<VoiceSlot, number>>,
   voices: {
     altRun: { src: 'assets/audio/running-alt.mp3', priority: 'mid', volume: 1 },
     out1: { src: 'assets/audio/out-1.mp3', priority: 'high', volume: 1 },

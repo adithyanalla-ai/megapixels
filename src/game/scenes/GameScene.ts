@@ -479,6 +479,8 @@ export class GameScene extends Phaser.Scene {
     bus.emit('lifeLost', { variant });
     bus.emit('sfx', 'lifeLost');
     this.deathAtRespawn = reason === 'pit';
+    // hold the final defeat frame for as long as the (meme) clip keeps playing
+    const holdMs = audio.defeatHoldMs(variant);
     if (reason === 'pit') {
       this.pitFalls += 1;
       // pit death: continue the defeat at the respawn point (the fall happens off-screen)
@@ -488,13 +490,13 @@ export class GameScene extends Phaser.Scene {
     this.player.arcade.setGravityY(0);
     if (gameOver) {
       bus.emit('gameOver', undefined);
-      this.respawnTimer = this.time.delayedCall(1500, () => {
+      this.respawnTimer = this.time.delayedCall(holdMs, () => {
         this.mode = 'gameover';
         persistence.recordBestScore(this.state.score);
         this.game.events.emit('mp:gameover', this.stats());
       });
     } else {
-      this.respawnTimer = this.time.delayedCall(1500, () => this.respawn());
+      this.respawnTimer = this.time.delayedCall(holdMs, () => this.respawn());
     }
   }
 

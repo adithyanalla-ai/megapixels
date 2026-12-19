@@ -54,3 +54,13 @@ export function reachSummary(speed: number = PHYSICS.maxRunSpeed, jumpV: number 
 export function bounceHeight(v: number): number {
   return (v * v) / (2 * PHYSICS.gravity);
 }
+
+/**
+ * Total height gained by a ground jump followed by the best-timed double jump (taken at the apex of the first),
+ * both held.  Used to document / test that the double jump adds reach without trivialising the level.
+ */
+export function doubleJumpApex(): number {
+  const first = (PHYSICS.jumpVelocity * PHYSICS.jumpVelocity) / (2 * PHYSICS.gravity);
+  const second = (PHYSICS.doubleJumpVelocity * PHYSICS.doubleJumpVelocity) / (2 * PHYSICS.gravity);
+  return first + second;
+}

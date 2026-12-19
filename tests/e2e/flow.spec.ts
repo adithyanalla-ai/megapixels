@@ -37,7 +37,8 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     await teleport(page, 1000);
     await killPlayer(page);
     const v1 = await inGame(page, (s) => s.player.pstate);
-    await page.waitForTimeout(1900);
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 8000 });
+    await page.waitForTimeout(150);
     expect(Math.abs((await snapshot(page)).x - 64)).toBeLessThan(3);
     await killPlayer(page);
     const v2 = await inGame(page, (s) => s.player.pstate);
@@ -51,7 +52,9 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     await page.waitForTimeout(500);
     for (let i = 0; i < 3; i++) {
       await killPlayer(page);
-      await page.waitForTimeout(i < 2 ? 1900 : 1800);
+      // the defeat pose is held until its clip has finished (1.5 s minimum, 4.5 s maximum)
+      await page.waitForFunction((want) => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === want, i < 2 ? 'playing' : 'gameover', { timeout: 8000 });
+      await page.waitForTimeout(150);
     }
     expect((await snapshot(page)).mode).toBe('gameover');
     expect(await inUI(page, (u) => u.overlay?.kind)).toBe('gameover');
@@ -245,9 +248,10 @@ test.describe('audio behaviour', () => {
     const a = await audioDebug(page);
     expect(['out1', 'out2']).toContain(a.voice);
     expect(a.holds).not.toContain('voice');
-    await page.waitForTimeout(1800);
+    // control returns once the defeat clip has finished (1.5 s minimum, <= 4.5 s): the final frame is held meanwhile
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 6000 });
     const sn = await snapshot(page);
-    expect(sn.mode).toBe('playing'); // control returned after the animation regardless of clip length
+    expect(sn.mode).toBe('playing');
     expect((await audioDebug(page)).holds).not.toContain('defeat');
   });
 

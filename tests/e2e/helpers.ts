@@ -97,6 +97,7 @@ export function audioDebug(page: Page) {
   return page.evaluate(() => (window as any).__MEGAPIXELS__.audio.debug()) as Promise<{
     unlocked: boolean; muted: boolean; runToken: number; musicWanted: boolean; holds: string[]; suppliedMusic: boolean; musicPlaying: boolean;
     musicTime: number; synthMusic: boolean; voice: string | null; available: Record<string, boolean>; log: string[];
+    playingTracks: string[]; track: string | null; ducked: boolean; voicePlaying: string[];
   }>;
 }
 
