@@ -3,14 +3,25 @@ import { resetTouchState, touchState } from '../player/TouchState';
 type BtnId = 'left' | 'right' | 'jump' | 'interact';
 
 /**
+ * CLASSIC TOUCH CONTROLS — the old on-screen buttons, kept only as an optional accessibility preference
+ * (pause menu -> CONTROLS).  They do not exist in the DOM unless the player selects them; the default mobile scheme
+ * is the swipe / tap MobileGestureController.
+ *
  * DOM overlay controls (multitouch safe: each button owns its own pointer).  All state is cleared on blur,
  * visibility change, pointer cancel and lost capture so inputs can never get stuck.
  */
 export class TouchControls {
   private buttons = new Map<BtnId, HTMLElement>();
   private pointers = new Map<number, BtnId>();
+  private layer: HTMLElement;
+  private cleanup: Array<() => void> = [];
 
-  constructor(layer: HTMLElement, private app: HTMLElement) {
+  constructor(host: HTMLElement, private app: HTMLElement) {
+    const layer = document.createElement('div');
+    layer.id = 'touch-layer';
+    layer.setAttribute('aria-label', 'Touch controls');
+    host.appendChild(layer);
+    this.layer = layer;
     const defs: Array<[BtnId, string, string]> = [
       ['left', '◀', 'Move left'],
       ['right', '▶', 'Move right'],
@@ -32,17 +43,25 @@ export class TouchControls {
       layer.appendChild(el);
       this.buttons.set(id, el);
     }
-    window.addEventListener('blur', () => this.releaseAll());
-    document.addEventListener('visibilitychange', () => document.hidden && this.releaseAll());
-    window.addEventListener('pagehide', () => this.releaseAll());
+    const onBlur = () => this.releaseAll();
+    const onVis = () => { if (document.hidden) this.releaseAll(); };
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onBlur);
+    this.cleanup.push(
+      () => window.removeEventListener('blur', onBlur),
+      () => document.removeEventListener('visibilitychange', onVis),
+      () => window.removeEventListener('pagehide', onBlur),
+    );
   }
 
-  /** Show controls on touch-capable devices (or forced with ?touch=1 for testing). */
-  static detect(): boolean {
-    const q = new URLSearchParams(location.search);
-    if (q.get('touch') === '1') return true;
-    if (q.get('touch') === '0') return false;
-    return (navigator.maxTouchPoints ?? 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
+  /** Removes the buttons, their listeners and the overlay container entirely. */
+  dispose(): void {
+    this.enable(false);
+    this.cleanup.forEach((f) => f());
+    this.cleanup = [];
+    this.layer.remove();
+    this.buttons.clear();
   }
 
   enable(on: boolean): void {
@@ -58,6 +77,7 @@ export class TouchControls {
 
   private down(e: PointerEvent, id: BtnId, el: HTMLElement): void {
     e.preventDefault();
+    touchState.lastInput = 'touch';
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     this.pointers.set(e.pointerId, id);
     this.set(id, true);

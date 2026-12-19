@@ -37,11 +37,19 @@ export interface AudioPrefs {
   sfx: number;
 }
 
+export interface ControlPrefs {
+  /** 'gesture' is the default touch scheme; 'classic' brings back the on-screen buttons (accessibility option) */
+  scheme: 'gesture' | 'classic';
+  gestureTutorialSeen: boolean;
+}
+
+export const DEFAULT_CONTROLS: ControlPrefs = { scheme: 'gesture', gestureTutorialSeen: false };
 export const DEFAULT_SAVE: SaveData = { bestScore: 0, bestTimeMs: null, completed: {}, plays: 0, bestTickets: 0 };
 export const DEFAULT_AUDIO: AudioPrefs = { muted: false, master: 0.9, music: 0.7, sfx: 0.8 };
 
 const SAVE_KEY = 'megapixels.save.v1';
 const AUDIO_KEY = 'megapixels.audio.v1';
+const CONTROLS_KEY = 'megapixels.controls.v1';
 
 function readJson<T>(store: KeyValueStore, key: string, fallback: T): T {
   try {
@@ -110,5 +118,20 @@ export class Persistence {
     } catch {
       /* ignore */
     }
+  }
+
+  loadControls(): ControlPrefs {
+    const c = readJson(this.store, CONTROLS_KEY, DEFAULT_CONTROLS);
+    return { scheme: c.scheme === 'classic' ? 'classic' : 'gesture', gestureTutorialSeen: c.gestureTutorialSeen === true };
+  }
+
+  saveControls(patch: Partial<ControlPrefs>): ControlPrefs {
+    const next = { ...this.loadControls(), ...patch };
+    try {
+      this.store.setItem(CONTROLS_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+    return next;
   }
 }
