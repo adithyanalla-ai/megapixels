@@ -1,0 +1,16 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# ---- AUDIO PERMISSIONS --------------------------------------------------------------------------
+# The four supplied recordings (a commercial film song + film meme clips) are NOT cleared for public
+# redistribution.  They are kept out of git by default; the game falls back to original synthesised audio
+# when they are absent.  After you have confirmed you may distribute them, delete these two lines.
+public/assets/audio/*.mp3
+assets-original/*.mp3

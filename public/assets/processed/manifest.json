@@ -1,0 +1,1082 @@
+{
+ "version": 1,
+ "texelsPerLogical": 2,
+ "atlases": {
+  "player": {
+   "image": "player.png",
+   "data": "player.json"
+  },
+  "terrain": {
+   "image": "terrain.png",
+   "data": "terrain.json"
+  },
+  "platforms": {
+   "image": "platforms.png",
+   "data": "platforms.json"
+  },
+  "objects": {
+   "image": "objects.png",
+   "data": "objects.json"
+  }
+ },
+ "images": {
+  "ground_top": {
+   "file": "ground_top.png",
+   "size": [
+    115,
+    64
+   ],
+   "note": "mirror-paired strip: seamless horizontal tiling"
+  },
+  "ground_soil": {
+   "file": "ground_soil.png",
+   "size": [
+    118,
+    124
+   ],
+   "note": "2x2 mirrored soil: seamless tiling both axes"
+  },
+  "bg_village": {
+   "file": "bg_village.png",
+   "size": [
+    2675,
+    428
+   ],
+   "note": "mirror-paired for a seamless repeat; bottom decorative field cropped so it cannot be mistaken for playable ground"
+  }
+ },
+ "entries": [
+  {
+   "asset": 2,
+   "source": "Asset 02 \u2014 Idle animation.png",
+   "sourceSize": [
+    768,
+    256
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "idle_0",
+    "idle_1",
+    "idle_2",
+    "idle_3"
+   ],
+   "animationFrames": 4,
+   "renderScale": 0.36667,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 3,
+   "source": "Asset 03 \u2014 Running animation.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "run_0",
+    "run_1",
+    "run_2",
+    "run_3",
+    "run_4",
+    "run_5"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.15856,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 4,
+   "source": "Asset 04 \u2014 Funny running and singing animation.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "song_0",
+    "song_1",
+    "song_2",
+    "song_3",
+    "song_4",
+    "song_5"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.19079,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 5,
+   "source": "Asset 05 \u2014 Jumping and landing animation.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "jump_0",
+    "jump_1",
+    "jump_2",
+    "jump_3",
+    "jump_4",
+    "jump_5"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.19501,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 6,
+   "source": "Asset 06 \u2014 Waaaaw! reward reaction.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "reward_0",
+    "reward_1",
+    "reward_2",
+    "reward_3",
+    "reward_4",
+    "reward_5"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.1408,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 7,
+   "source": "Asset 07 \u2014 Defeat reaction 1.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "defeat1_0",
+    "defeat1_1",
+    "defeat1_2",
+    "defeat1_3",
+    "defeat1_4",
+    "defeat1_5",
+    "defeat1_6",
+    "defeat1_7"
+   ],
+   "animationFrames": 8,
+   "renderScale": 0.1961,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 8,
+   "source": "Asset 08 \u2014 Defeat reaction 2.png",
+   "sourceSize": [
+    1536,
+    256
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "defeat2_0",
+    "defeat2_1",
+    "defeat2_2",
+    "defeat2_3",
+    "defeat2_4",
+    "defeat2_5",
+    "defeat2_6",
+    "defeat2_7"
+   ],
+   "animationFrames": 8,
+   "renderScale": 0.38261,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 9,
+   "source": "Asset 09 \u2014 Mega dance celebration.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "player.png / player.json",
+   "frames": [
+    "dance_0",
+    "dance_1",
+    "dance_2",
+    "dance_3",
+    "dance_4",
+    "dance_5",
+    "dance_6",
+    "dance_7"
+   ],
+   "animationFrames": 8,
+   "renderScale": 0.19665,
+   "origin": {
+    "x": 36,
+    "y": 106,
+    "cell": [
+     72,
+     112
+    ]
+   },
+   "collision": {
+    "width": 32,
+    "height": 80,
+    "offsetX": 20,
+    "offsetY": 26,
+    "note": "stable body; never resized per frame"
+   },
+   "transparency": "has-transparency (hard alpha, residual specks removed)",
+   "limitations": "Frames were re-aligned on a shared feet baseline (airborne jump frames anchored by torso). Source art frame heights are normalised per sheet by the generator."
+  },
+  {
+   "asset": 11,
+   "source": "Asset 11 \u2014 Modular grass and soil terrain tileset.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "ground_top.png, ground_soil.png, terrain.png",
+   "frames": [
+    "ground_left",
+    "ground_right",
+    "soil_left",
+    "soil_right",
+    "soil_bottom",
+    "ground_top",
+    "ground_soil"
+   ],
+   "renderScale": 0.23358,
+   "origin": "top-left",
+   "collision": "invisible static rectangles per ground segment (surface = top of grass tile)",
+   "transparency": "has-transparency",
+   "limitations": "Source tiles were joined/seamed; caps are cut at seam lines. Tileable textures derived by mirroring supplied terrain segments (no new artwork). The arch/L-shaped segments are unused in World 1-1."
+  },
+  {
+   "asset": 12,
+   "source": "Asset 12 \u2014 Floating platforms.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "platforms.png / platforms.json",
+   "frames": [
+    "plat_wood_small",
+    "plat_wood_med",
+    "plat_wood_long",
+    "plat_grass_small",
+    "plat_grass_med",
+    "plat_grass_long",
+    "plat_roof_med",
+    "plat_roof_long",
+    "plat_ornate"
+   ],
+   "renderScale": 0.255,
+   "origin": "top-centre (walkable surface is the top ~6 logical px)",
+   "collision": "one-way thin top band, built at runtime",
+   "transparency": "source had NO transparency (alpha 77-252 everywhere, light baked background); background removed by border-connected light-pixel flood fill + fringe cleanup",
+   "limitations": "*_med variants are assembled from the first and last joined segments of the long strips (cut at the seam line).",
+   "sizesTexels": {
+    "plat_wood_small": [
+     59,
+     23
+    ],
+    "plat_wood_med": [
+     171,
+     30
+    ],
+    "plat_wood_long": [
+     264,
+     30
+    ],
+    "plat_grass_small": [
+     58,
+     23
+    ],
+    "plat_grass_med": [
+     171,
+     29
+    ],
+    "plat_grass_long": [
+     264,
+     29
+    ],
+    "plat_roof_med": [
+     175,
+     28
+    ],
+    "plat_roof_long": [
+     269,
+     28
+    ],
+    "plat_ornate": [
+     78,
+     24
+    ]
+   }
+  },
+  {
+   "asset": 15,
+   "source": "Asset 15 \u2014 Golden cinema ticket animation.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "ticket_0",
+    "ticket_1",
+    "ticket_2",
+    "ticket_3",
+    "ticket_4",
+    "ticket_5"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.1173,
+   "origin": "centre",
+   "collision": "circle r=8 logical (static overlap)",
+   "transparency": "has-transparency",
+   "limitations": "Spin cycle of 3 distinct poses duplicated in the source."
+  },
+  {
+   "asset": 13,
+   "source": "Asset 13 \u2014 Cinema surprise box.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "box_0",
+    "box_1",
+    "box_2",
+    "box_used"
+   ],
+   "animationFrames": 3,
+   "renderScale": "exact 56x56 texels (28x28 logical)",
+   "origin": "centre",
+   "collision": "28x28 logical static solid",
+   "transparency": "has-transparency",
+   "limitations": "Frames 0-2 are shine variants; frame 3 is the used state."
+  },
+  {
+   "asset": 14,
+   "source": "Asset 14 \u2014 Breakable clay blocks.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "clay_0",
+    "clay_1",
+    "clay_2",
+    "clay_frag_0",
+    "clay_frag_1",
+    "clay_frag_2",
+    "clay_frag_3"
+   ],
+   "animationFrames": 3,
+   "renderScale": "56x56 texels for blocks; fragments 0.1236",
+   "origin": "centre",
+   "collision": "28x28 logical static solid (removed on break)",
+   "transparency": "has-transparency",
+   "limitations": "Four fragments are used as particle sprites."
+  },
+  {
+   "asset": 16,
+   "source": "Asset 16 \u2014 Mischievous chicken enemy.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "chicken_0",
+    "chicken_1",
+    "chicken_2",
+    "chicken_3",
+    "chicken_4",
+    "chicken_5"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.1448,
+   "origin": {
+    "x": 28,
+    "y": 56,
+    "cell": [
+     56,
+     60
+    ]
+   },
+   "collision": "18x20 logical, bottom aligned",
+   "transparency": "has-transparency",
+   "limitations": "0 idle, 1-2 walk steps, 3 surprised, 4 squashed, 5 dazed. Faces right; mirrored at runtime."
+  },
+  {
+   "asset": 17,
+   "source": "Asset 17 \u2014 Rolling coconut.png",
+   "sourceSize": [
+    1254,
+    1254
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "coconut"
+   ],
+   "animationFrames": 1,
+   "renderScale": 0.0556,
+   "origin": "centre",
+   "collision": "circle r=9.5 logical",
+   "transparency": "has-transparency",
+   "limitations": "Single static coconut; rolling is produced by programmatic rotation at runtime."
+  },
+  {
+   "asset": 18,
+   "source": "Asset 18 \u2014 Special power-up atlas.png",
+   "sourceSize": [
+    1536,
+    1024
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "pu_reel",
+    "pu_heart",
+    "pu_chai",
+    "pu_life",
+    "pu_mass",
+    "pu_gift"
+   ],
+   "animationFrames": 6,
+   "renderScale": 0.1173,
+   "origin": "centre",
+   "collision": "circle r=11 logical",
+   "transparency": "has-transparency",
+   "limitations": "Six distinct sprites (not an animation)."
+  },
+  {
+   "asset": 20,
+   "source": "Asset 20 \u2014 Dappu drum bounce platform.png",
+   "sourceSize": [
+    2172,
+    724
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "drum_0",
+    "drum_1",
+    "drum_2",
+    "drum_3"
+   ],
+   "animationFrames": 4,
+   "renderScale": 0.16,
+   "origin": {
+    "x": 42,
+    "y": 50,
+    "cell": [
+     84,
+     52
+    ]
+   },
+   "collision": "40x20 logical, top surface triggers the bounce",
+   "transparency": "has-transparency",
+   "limitations": "Frames bottom-aligned; frame 2 is the most compressed."
+  },
+  {
+   "asset": 19,
+   "source": "Asset 19 \u2014 Secret tunnel entrance.png",
+   "sourceSize": [
+    1774,
+    887
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "tunnel_closed",
+    "tunnel_open"
+   ],
+   "animationFrames": 2,
+   "renderScale": 0.2356,
+   "origin": "bottom-centre",
+   "collision": "trigger zone only",
+   "transparency": "has-transparency",
+   "limitations": "Closed (wooden door) and open (dark passage) states."
+  },
+  {
+   "asset": 21,
+   "source": "Asset 21 \u2014 Level completion cinema entrance.png",
+   "sourceSize": [
+    1774,
+    887
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "cinema_closed",
+    "cinema_open"
+   ],
+   "animationFrames": 2,
+   "renderScale": 0.2874,
+   "origin": "bottom-centre",
+   "collision": "goal trigger zone only",
+   "transparency": "has-transparency",
+   "limitations": "Marquee panel is blank cream; text is rendered at runtime."
+  },
+  {
+   "asset": 22,
+   "source": "Asset 22 \u2014 Gameplay effects atlas.png",
+   "sourceSize": [
+    1774,
+    887
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "fx_dust_0",
+    "fx_dust_1",
+    "fx_dust_2",
+    "fx_spark_s",
+    "fx_spark_l",
+    "fx_burst",
+    "fx_confetti",
+    "fx_ring"
+   ],
+   "animationFrames": 8,
+   "renderScale": "per-effect (target widths in texels: [28, 44, 40, 14, 40, 40, 48, 60])",
+   "origin": "centre",
+   "collision": "none",
+   "transparency": "has-transparency (93% empty)",
+   "limitations": "Detached debris specks inside each cell are kept as part of that effect."
+  },
+  {
+   "asset": 23,
+   "source": "Asset 23 \u2014 Mega Pixels game logo.png",
+   "sourceSize": [
+    1774,
+    887
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png",
+   "frames": [
+    "logo"
+   ],
+   "animationFrames": 1,
+   "renderScale": 0.2943,
+   "origin": "centre",
+   "collision": "none",
+   "transparency": "has-transparency",
+   "limitations": "Title screen logo only."
+  },
+  {
+   "asset": 1,
+   "source": "Asset 01 \u2014 Master Chiranjeevi character.png",
+   "sourceSize": [
+    1086,
+    1448
+   ],
+   "sourceMode": "RGBA",
+   "runtime": "objects.png (icon_head)",
+   "frames": [
+    "icon_head"
+   ],
+   "animationFrames": 1,
+   "renderScale": 0.0721,
+   "origin": "centre",
+   "collision": "none",
+   "transparency": "has-transparency",
+   "limitations": "Master art is used as the source of the HUD lives icon (head crop)."
+  },
+  {
+   "asset": 10,
+   "source": "Asset 10 \u2014 Telugu village background.png",
+   "sourceSize": [
+    1672,
+    941
+   ],
+   "sourceMode": "RGB",
+   "runtime": "bg_village.png",
+   "frames": [
+    "bg_village"
+   ],
+   "animationFrames": 1,
+   "renderScale": 0.8,
+   "origin": "top-left (screen-space parallax)",
+   "collision": "none (decorative; never used for collisions)",
+   "transparency": "opaque",
+   "limitations": "Bottom 119 source rows (decorative grass field) are cropped away; image is mirrored once so it tiles without a visible seam."
+  }
+ ],
+ "player": {
+  "cell": [
+   72,
+   112
+  ],
+  "baseline_row": 106,
+  "center_col": 36,
+  "reference_standing_height_texels": 88,
+  "idle_source_height": 240.0,
+  "head_target_texels": 35.2,
+  "sheets": {
+   "idle": {
+    "asset": 2,
+    "source_size": [
+     768,
+     256
+    ],
+    "frame_count": 4,
+    "scale": 0.36667,
+    "median_head_width_src": 96.0,
+    "frame_boxes_src": [
+     [
+      0,
+      192
+     ],
+     [
+      192,
+      384
+     ],
+     [
+      384,
+      576
+     ],
+     [
+      576,
+      768
+     ]
+    ]
+   },
+   "run": {
+    "asset": 3,
+    "source_size": [
+     2172,
+     724
+    ],
+    "frame_count": 6,
+    "scale": 0.15856,
+    "median_head_width_src": 222.0,
+    "frame_boxes_src": [
+     [
+      0,
+      362
+     ],
+     [
+      362,
+      724
+     ],
+     [
+      724,
+      1086
+     ],
+     [
+      1086,
+      1448
+     ],
+     [
+      1448,
+      1810
+     ],
+     [
+      1810,
+      2172
+     ]
+    ]
+   },
+   "song": {
+    "asset": 4,
+    "source_size": [
+     2172,
+     724
+    ],
+    "frame_count": 6,
+    "scale": 0.19079,
+    "median_head_width_src": 184.5,
+    "frame_boxes_src": [
+     [
+      0,
+      362
+     ],
+     [
+      362,
+      724
+     ],
+     [
+      724,
+      1086
+     ],
+     [
+      1086,
+      1448
+     ],
+     [
+      1448,
+      1810
+     ],
+     [
+      1810,
+      2172
+     ]
+    ]
+   },
+   "jump": {
+    "asset": 5,
+    "source_size": [
+     2172,
+     724
+    ],
+    "frame_count": 6,
+    "scale": 0.19501,
+    "median_head_width_src": 180.5,
+    "frame_boxes_src": [
+     [
+      0,
+      362
+     ],
+     [
+      362,
+      724
+     ],
+     [
+      724,
+      1086
+     ],
+     [
+      1086,
+      1448
+     ],
+     [
+      1448,
+      1810
+     ],
+     [
+      1810,
+      2172
+     ]
+    ]
+   },
+   "reward": {
+    "asset": 6,
+    "source_size": [
+     2172,
+     724
+    ],
+    "frame_count": 6,
+    "scale": 0.1408,
+    "median_head_width_src": 250.0,
+    "frame_boxes_src": [
+     [
+      0,
+      362
+     ],
+     [
+      362,
+      724
+     ],
+     [
+      724,
+      1086
+     ],
+     [
+      1086,
+      1448
+     ],
+     [
+      1448,
+      1826
+     ],
+     [
+      1826,
+      2172
+     ]
+    ]
+   },
+   "defeat1": {
+    "asset": 7,
+    "source_size": [
+     2172,
+     724
+    ],
+    "frame_count": 8,
+    "scale": 0.1961,
+    "median_head_width_src": 179.5,
+    "frame_boxes_src": [
+     [
+      0,
+      271
+     ],
+     [
+      271,
+      546
+     ],
+     [
+      546,
+      812
+     ],
+     [
+      812,
+      1100
+     ],
+     [
+      1100,
+      1357
+     ],
+     [
+      1357,
+      1629
+     ],
+     [
+      1629,
+      1900
+     ],
+     [
+      1900,
+      2172
+     ]
+    ]
+   },
+   "defeat2": {
+    "asset": 8,
+    "source_size": [
+     1536,
+     256
+    ],
+    "frame_count": 8,
+    "scale": 0.38261,
+    "median_head_width_src": 92.0,
+    "frame_boxes_src": [
+     [
+      0,
+      192
+     ],
+     [
+      192,
+      384
+     ],
+     [
+      384,
+      576
+     ],
+     [
+      576,
+      768
+     ],
+     [
+      768,
+      960
+     ],
+     [
+      960,
+      1152
+     ],
+     [
+      1152,
+      1344
+     ],
+     [
+      1344,
+      1536
+     ]
+    ]
+   },
+   "dance": {
+    "asset": 9,
+    "source_size": [
+     2172,
+     724
+    ],
+    "frame_count": 8,
+    "scale": 0.19665,
+    "median_head_width_src": 179.0,
+    "frame_boxes_src": [
+     [
+      0,
+      271
+     ],
+     [
+      271,
+      543
+     ],
+     [
+      543,
+      797
+     ],
+     [
+      797,
+      1086
+     ],
+     [
+      1086,
+      1357
+     ],
+     [
+      1357,
+      1629
+     ],
+     [
+      1629,
+      1908
+     ],
+     [
+      1908,
+      2172
+     ]
+    ]
+   }
+  },
+  "per_frame_scale_fixes": [],
+  "collision": {
+   "width": 32,
+   "height": 80,
+   "offsetX": 20,
+   "offsetY": 26,
+   "note": "stable body; never resized per frame"
+  }
+ },
+ "audio": [
+  {
+   "file": "Running.mp3",
+   "duration": 294.84,
+   "role": "main gameplay soundtrack (Raamma Chilakamma per embedded metadata)"
+  },
+  {
+   "file": "Runnning.mp3",
+   "duration": 7.288163,
+   "role": "alternate humorous running clip"
+  },
+  {
+   "file": "Out 1.mp3",
+   "duration": 5.355102,
+   "role": "life-loss reaction 1 (DEFEAT_01)"
+  },
+  {
+   "file": "Out 2.mp3",
+   "duration": 10.814694,
+   "role": "life-loss reaction 2 (DEFEAT_02)"
+  }
+ ]
+}
