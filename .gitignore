@@ -9,8 +9,11 @@ test-results/
 !.env.example
 
 # ---- AUDIO PERMISSIONS --------------------------------------------------------------------------
-# The four supplied recordings (a commercial film song + film meme clips) are NOT cleared for public
-# redistribution.  They are kept out of git by default; the game falls back to original synthesised audio
-# when they are absent.  After you have confirmed you may distribute them, delete these two lines.
+# The project owner confirmed public distribution of exactly these four production recordings.  Everything else
+# (the AudioTrimmer originals in assets-original/, duplicates, temporary conversions) stays out of git.
 public/assets/audio/*.mp3
+!public/assets/audio/running.mp3
+!public/assets/audio/running-alt.mp3
+!public/assets/audio/out-1.mp3
+!public/assets/audio/out-2.mp3
 assets-original/*.mp3

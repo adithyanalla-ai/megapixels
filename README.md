@@ -128,27 +128,16 @@ distribute at `public/assets/audio/waaaaw.mp3`; no code change is needed.
 
 ## ⚠️ Distribution permissions — review before publishing
 
-1. **Audio.** The four supplied MP3s appear to be a commercial film song and film-meme clips. They are **git-ignored by
-   default** (`public/assets/audio/*.mp3`, `assets-original/*.mp3` in `.gitignore`). A deployment built from a fresh
-   clone therefore ships with the synthesised audio (verified: a build of a fresh checkout contains no MP3s, the
-   probe finds nothing, and the game plays the WebAudio soundtrack and defeat sounds with no errors).
-   Once the project owner has confirmed the distribution rights, commit **only the four production files** and keep
-   `assets-original/` ignored so the bracketed originals and duplicates never reach git: add these lines under the
-   existing `public/assets/audio/*.mp3` rule in `.gitignore` (or delete that rule), run `npm run audio:copy`, then
-   `git add -f` is not needed:
-   ```
-   !public/assets/audio/running.mp3
-   !public/assets/audio/running-alt.mp3
-   !public/assets/audio/out-1.mp3
-   !public/assets/audio/out-2.mp3
-   ```
-   Afterwards `git ls-files public/assets/audio` must list exactly those four files and `npm run build` must put the
-   same four in `dist/assets/audio/`.
+1. **Audio.** The four supplied MP3s are a commercial film song and film-meme clips. The project owner has explicitly
+   confirmed public distribution of **exactly these four production files**, which are tracked via an allowlist in
+   `.gitignore`: `public/assets/audio/{running,running-alt,out-1,out-2}.mp3`. Everything else stays ignored
+   (`assets-original/*.mp3`, duplicates, temporary conversions). Verify with `git ls-files public/assets/audio` and
+   `node scripts/verify-audio.mjs dist/assets/audio`.
 2. **Likeness.** The character art depicts a real, identifiable public figure. The PNGs are **not** gated — the game
    cannot run without them — so confirm you have the right to publish that likeness before pushing to a public repo
    or deploying publicly.
 
-This project makes no claim that either is cleared.
+Item 1 is confirmed by the owner (four files only); item 2 remains the owner's responsibility.
 
 ## Deploying (GitHub → Vercel, static)
 
