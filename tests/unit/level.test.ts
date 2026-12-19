@@ -28,3 +28,16 @@ describe('World 1-1 level data', () => {
     expect(issues.filter((i) => i.level === 'error').map((i) => i.message)).toEqual([]);
   });
 });
+
+describe('moving-platform gap (4352-4480): optional double-jump shortcut is harmless', () => {
+  it('has nothing in it that gates progression: no box, clay, pickup, checkpoint, tunnel or goal', async () => {
+    const { world11 } = await import('../../src/game/levels/world1-1');
+    const inGap = (x: number) => x >= 4352 && x <= 4480;
+    expect(world11.boxes.filter((b) => inGap(b.x))).toEqual([]);
+    expect(world11.clay.filter((b) => inGap(b.x))).toEqual([]);
+    expect(world11.pickups.filter((b) => inGap(b.x))).toEqual([]);
+    expect(inGap(world11.checkpoint.x) || inGap(world11.tunnel.x) || inGap(world11.goal.x)).toBe(false);
+    // only the optional tickets above the mover live there
+    expect(world11.tickets.filter((t) => inGap(t.x)).every((t) => t.id.startsWith('tD5_'))).toBe(true);
+  });
+});

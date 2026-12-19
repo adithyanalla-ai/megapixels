@@ -331,4 +331,36 @@ test.describe('level integrity with the second jump (desktop)', () => {
     // never reaches the far ground (x >= 5760); the steps (x 5484..5692) are the way across
     expect(farthest).toBeLessThan(5760);
   });
+
+  test('the 128 px moving-platform gap: a single jump still needs the mover (the double-jump shortcut is optional, see README)', async ({ page }) => {
+    await ready(page);
+    for (const k of [0, 6, 0]) {
+      await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 9000 });
+      await teleport(page, 4280);
+      await inGame(page, (sc) => { sc.player.invulnerableMs = 60000; });
+      await page.waitForTimeout(350);
+      const r = await inGame(page, (s, a) => new Promise<{ endX: number; fell: boolean }>((resolve) => {
+        const t0 = performance.now();
+        let t1 = -1;
+        let took = false;
+        s.inputCtl.override = () => {
+          const t = performance.now() - t0;
+          if (t1 < 0 && s.player.x >= a.edge - a.k) t1 = t;
+          return { right: true, jump: t1 >= 0 && t - t1 < 520 }; // one full jump, run held
+        };
+        const iv = setInterval(() => {
+          const g = s.player.grounded;
+          if (!took && !g && t1 >= 0) took = true;
+          const landed = took && g;
+          if (landed || s.player.y > 290 || performance.now() - t0 > 3500) { clearInterval(iv); s.inputCtl.override = null; resolve({ endX: s.player.x, fell: s.player.y > 290 }); }
+        }, 4);
+      }), { edge: 4352, k });
+      // it either lands on the mover or (if the mover is at the other end of its track) falls: never on the far ground
+      if (!r.fell) {
+        expect(r.endX).toBeGreaterThan(4352);
+        expect(r.endX).toBeLessThan(4480);
+      }
+      await page.waitForTimeout(500);
+    }
+  });
 });

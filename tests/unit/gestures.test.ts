@@ -159,6 +159,31 @@ describe('GestureEngine', () => {
     expect(e.sample(230)).toMatchObject({ jumpSeq: 0, left: false, right: false });
   });
 
+  it('a deliberate downward swipe (80 px in 60-260 ms, with event-timing jitter) always fires exactly once', () => {
+    for (let ms = 60; ms <= 260; ms += 20) {
+      for (const jitter of [0, 7, 19]) {
+        const eng = new GestureEngine();
+        eng.pointerDown(1, 200, 300, 0);
+        const steps = 6;
+        let t = 0;
+        for (let i = 1; i <= steps; i++) {
+          t += ms / steps + (i % 2 ? jitter : -jitter / 2);
+          eng.pointerMove(1, 200 + i / 2, 300 + (80 * i) / steps, t);
+        }
+        eng.pointerUp(1, 203, 380, t + 5);
+        expect(eng.sample(t + 10).downSeq, `${ms} ms / jitter ${jitter}`).toBe(1);
+      }
+    }
+  });
+
+  it('the same path dragged slowly (about half a second, ~80 ms between events) is a drag, not a swipe — by design', () => {
+    // This is why the e2e tunnel swipe uses few, fast events: a real finger delivers events every ~8-16 ms.
+    const eng = new GestureEngine();
+    eng.pointerDown(1, 200, 300, 0);
+    for (let i = 1; i <= 7; i++) eng.pointerMove(1, 200, 300 + (80 * i) / 7, i * 80);
+    expect(eng.sample(600).downSeq).toBe(0);
+  });
+
   it('a diagonal / sideways drag is not a down swipe', () => {
     e.pointerDown(1, 200, 400, 0);
     drag(e, 1, [200, 400], [290, 450], 0, 100);
