@@ -172,8 +172,8 @@ These are the results of commands actually executed on the final tree (all from 
 
 - `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed; `dist/assets/audio/` holds the four
   MP3s in a local build.
-- `npm test` — 8 files, **88 tests passed** (movement/double-jump rules, level-integrity guard, gestures, audio arbitration).
-- `npm run test:e2e` — **123 passed, 0 failed** (desktop 63; mobile landscape 30; mobile portrait 30), including the new
+- `npm test` — 8 files, **91 tests passed** (movement/double-jump rules, level-integrity guard, gestures, audio arbitration).
+- `npm run test:e2e` — **126 passed, 0 failed** (desktop 64; mobile landscape 31; mobile portrait 31), including the new
   double-jump regression/level-integrity specs, audio/defeat-skip specs and the mobile multitouch specs.
 - `npm run screenshots` — 3 passed (desktop, mobile landscape, mobile portrait).
 - Fresh-checkout build (only git-tracked files, so **no MP3s**): `dist` contains 0 MP3s; a smoke run played the synthesised
@@ -201,7 +201,14 @@ These are the results of commands actually executed on the final tree (all from 
 check still holds). The air jump is weaker: measured best-case double-jump height is ~89 px (one jump ≈ 57 px). It was
 -300 (≈99 px) until a level-integrity test showed that could reach the Dappu-only reward platform (96 px up) without the
 drum; at -265 that platform needs the drum again, while wooden steps up to 84 px are still reachable. The 320 px final
-gap still cannot be cleared without the pE steps, and the level walls hold (all tested). Walking off a ledge or a drum/stomp bounce counts as the
+gap still cannot be cleared without the pE steps, and the level walls hold (all tested).
+
+**The 128 px moving-platform gap (x 4352–4480).** A single running jump never reaches the far ground (it lands on the
+mover or falls). A double jump *can* clear it without the mover, but only with a launch within ~6 px of the edge and a
+second press roughly 260–380 ms into the jump (measured: landings 4482–4503 vs far ground at 4480; an early or late
+launch falls). Nothing in that gap gates progression — no box, clay, pickup, checkpoint, tunnel or goal, only three
+optional tickets — and a miss costs a life, so it is kept as an optional skilled route. Physics and layout were left
+unchanged (`tests/unit/level.test.ts`, `tests/e2e/doublejump-regression.spec.ts`). Walking off a ledge or a drum/stomp bounce counts as the
 first jump (one air jump remains); landing on ground, floating or moving platforms resets the counter; holding the key
 never chains jumps. The second jump spawns a small dust puff (`fx_dust` from the existing atlas) and reuses the
 existing jump frames. Level data was not changed.
@@ -217,6 +224,9 @@ existing jump frames. Level data was not changed.
   valid gesture surface); the playfield is small there by design.
 - A tap holds the jump for 160–230 ms (a snappy tap is a ~75 % height hop, not a minimal one) so every 64 px gap stays
   crossable with a tap; full height needs a swipe-up held with the finger down.
+- A downward swipe must cover ≥36 px within 280 ms (`swipeWindowMs`); a slow drag is deliberately not a swipe. This is a
+  starting value to tune on real phones. (An earlier flaky tunnel-exit test was a test-pacing artefact, not an input bug:
+  its seven slow CDP events took ~560 ms; it now sends one fast swipe and is checked 5 times in a row.)
 - Swipe-down tunnel entry is not buffered: the swipe must happen while standing in the entrance range.
 - The Phaser chunk is ~1.48 MB (340 KB gzip); it loads once and is cacheable.
 - The title-screen HEAD probe for the missing `waaaaw.mp3` produces one expected 404 in the browser network log.

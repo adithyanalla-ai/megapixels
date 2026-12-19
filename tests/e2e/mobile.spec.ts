@@ -280,7 +280,16 @@ test.describe('gesture controls (default mobile scheme)', () => {
     expect(Math.abs((await snapshot(page)).vx)).toBeLessThan(5);
   });
 
-  test('downward swipe enters the tunnel, shows "Swipe down", and exits the bonus room again', async ({ page }, info) => {
+  // One deliberate swipe = down, two fast moves, up.  (The first version of this test dragged 80 px over seven slow
+  // CDP events, which took ~560 ms and sat right on the engine's 280 ms swipe window: a slow drag, not a swipe.)
+  const swipeDown = async (x: number, y: number) => {
+    await f.down(1, x, y);
+    await f.move(1, x + 2, y + 45);
+    await f.move(1, x + 3, y + 80);
+    await f.up(1);
+  };
+
+  test('downward swipe enters the tunnel, shows "Swipe down", and a single swipe exits the bonus room again', async ({ page }, info) => {
     const tx = await inGame(page, (s) => s.level.tunnel.x);
     await teleport(page, tx);
     await page.waitForTimeout(500);
@@ -288,21 +297,38 @@ test.describe('gesture controls (default mobile scheme)', () => {
     await page.locator('.gesture-tutorial .gt-close').click(); // keep the screenshot clear of the first-visit hint
     await page.screenshot({ path: `docs/screenshots/${info.project.name}/gesture-tunnel-swipe-down.png` });
     const [x, y] = await thumb(page);
-    await f.swipe(1, [x, y], [x + 3, y + 80], 110, true);
-    await page.waitForTimeout(1300);
-    expect((await snapshot(page)).inBonus).toBe(true);
+    await swipeDown(x, y);
+    await expect.poll(() => inGame(page, (s) => s.inBonus), { timeout: 3000 }).toBe(true);
+    await page.waitForTimeout(600);
     const ex = await inGame(page, (s) => s.level.bonus.exitX);
     await teleport(page, ex);
     await expect.poll(() => inGame(page, (s) => s.prompt.visible), { timeout: 5000 }).toBe(true);
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await f.swipe(1, [x, y], [x + 3, y + 80], 110, true);
-      await page.waitForTimeout(1300);
-      if (!(await snapshot(page)).inBonus) break;
-    }
+    await swipeDown(x, y); // exactly one swipe, no retries
+    await expect.poll(() => inGame(page, (s) => s.inBonus), { timeout: 3000 }).toBe(false);
+    await page.waitForTimeout(600);
     const back = await snapshot(page);
-    expect(back.inBonus).toBe(false);
     expect(back.mode).toBe('playing');
     expect(Math.abs(back.x - tx)).toBeLessThan(120);
+  });
+
+  test('tunnel reliability: five enter/exit cycles, one swipe each, never a retry', async ({ page }) => {
+    const tx = await inGame(page, (s) => s.level.tunnel.x);
+    const ex = await inGame(page, (s) => s.level.bonus.exitX);
+    await page.locator('.gesture-tutorial .gt-close').click().catch(() => undefined);
+    const [x, y] = await thumb(page);
+    for (let i = 0; i < 5; i++) {
+      await teleport(page, tx);
+      await expect.poll(() => inGame(page, (s) => s.prompt.visible), { timeout: 5000 }).toBe(true);
+      await swipeDown(x, y);
+      await expect.poll(() => inGame(page, (s) => s.inBonus), { timeout: 3000, message: `enter ${i}` }).toBe(true);
+      await page.waitForTimeout(600);
+      await teleport(page, ex);
+      await expect.poll(() => inGame(page, (s) => s.prompt.visible), { timeout: 5000 }).toBe(true);
+      await swipeDown(x, y);
+      await expect.poll(() => inGame(page, (s) => s.inBonus), { timeout: 3000, message: `exit ${i}` }).toBe(false);
+      await page.waitForTimeout(600);
+    }
+    expect((await snapshot(page)).mode).toBe('playing');
   });
 
   test('downward swipe away from the tunnel does nothing (no remote activation, no prompt)', async ({ page }) => {
