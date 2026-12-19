@@ -48,6 +48,12 @@ export class AudioManager extends Emitter<AudioEvents> {
   private routed = new WeakSet<HTMLAudioElement>();
   private available: Record<'music' | VoiceSlot, boolean> = { music: false, altRun: false, out1: false, out2: false, waaaaw: false };
   private probed: Promise<void>;
+  /** false until the availability probe has finished: synth music must never start merely because we are still waiting */
+  private probeDone = false;
+  /** per-file failure counts: a file is only dropped (-> synth) after repeated failures or a confirmed decode error */
+  private failures = new Map<string, number>();
+  private lastError: { where: string; name: string; message: string } | null = null;
+  private lastPlayRejection: string | null = null;
   private arbiter = new VoiceArbiter();
   private defeatPicker = new DefeatPicker();
   private altRun = new AltRunScheduler(AUDIO_CONFIG.altRunIntervalSec);
@@ -59,7 +65,7 @@ export class AudioManager extends Emitter<AudioEvents> {
 
   constructor(private persistence: Persistence = new Persistence()) {
     super();
-    this.prefs = persistence.loadAudio();
+    this.prefs = sanitizePrefs(persistence.loadAudio());
     this.probed = this.probe();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
@@ -72,31 +78,53 @@ export class AudioManager extends Emitter<AudioEvents> {
   // ---------------------------------------------------------------------------------------------
   // availability + unlock
   private async probe(): Promise<void> {
-    if (!USE_SUPPLIED_AUDIO || typeof fetch === 'undefined') return;
+    if (!USE_SUPPLIED_AUDIO || typeof fetch === 'undefined') {
+      this.probeDone = true;
+      return;
+    }
+    const okType = (r: Response) => {
+      const type = r.headers.get('content-type') ?? '';
+      return r.ok && /audio|mpeg|octet-stream/.test(type) && !/html/.test(type);
+    };
+    // HEAD first; some hosts/CDNs refuse HEAD or fail transiently, so fall back to a 1-byte ranged GET and retry once.
     const exists = async (src: string | null): Promise<boolean> => {
       if (!src) return false;
-      try {
-        const r = await fetch(base(src), { method: 'HEAD' });
-        const type = r.headers.get('content-type') ?? '';
-        return r.ok && /audio|mpeg|octet-stream/.test(type) && !/html/.test(type);
-      } catch {
-        return false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const h = await fetch(base(src), { method: 'HEAD' });
+          if (okType(h)) return true;
+          if (h.status === 404 || (h.ok && /html/.test(h.headers.get('content-type') ?? ''))) return false; // definite "not there"
+        } catch {
+          /* fall through to the GET probe */
+        }
+        try {
+          const g = await fetch(base(src), { headers: { Range: 'bytes=0-1' } });
+          void g.body?.cancel();
+          if (okType(g) || (g.status === 206 && !/html/.test(g.headers.get('content-type') ?? ''))) return true;
+          if (g.status === 404) return false;
+        } catch (e) {
+          this.noteError(`probe ${src}`, e);
+        }
+        await new Promise((r) => setTimeout(r, 400));
       }
+      return false;
     };
     await Promise.all([
       ...AUDIO_CONFIG.musicTracks.map(async (t) => { this.trackAvail[t.id] = await exists(t.src); }),
       ...(Object.entries(AUDIO_CONFIG.voices) as [VoiceSlot, { src: string | null }][]).map(async ([k, v]) => { this.available[k] = await exists(v.src); }),
     ]);
     this.available.music = Object.values(this.trackAvail).some(Boolean);
+    this.probeDone = true;
     this.note(`probe ${JSON.stringify(this.available)} tracks ${JSON.stringify(this.trackAvail)}`);
     this.preload();
     this.applyMusic();
+    this.emit('stateChanged', undefined);
   }
 
   /** Must be called from a user gesture (pointerdown / keydown). Safe to call repeatedly. */
   unlock(): void {
     if (this.unlocked) {
-      void this.ctx?.resume();
+      this.resumeContext();
       this.primeElements();
       // A previous play() may have been refused by the browser (autoplay policy); this gesture lets it through.
       this.applyMusic();
@@ -120,12 +148,19 @@ export class AudioManager extends Emitter<AudioEvents> {
     this.master.connect(c.destination);
     this.synth = new Synth(c, this.sfxBus, this.duck);
     this.applyVolumes();
-    void c.resume();
+    this.resumeContext();
     this.unlocked = true;
     this.note('unlocked');
     this.primeElements();
     this.applyMusic();
     this.emit('stateChanged', undefined);
+  }
+
+  /** Resume a suspended / interrupted context (iOS "interrupted" state included); rejections are recorded, never thrown. */
+  private resumeContext(): void {
+    const c = this.ctx;
+    if (!c || c.state === 'running') return;
+    c.resume().catch((e: unknown) => this.noteError('AudioContext.resume', e));
   }
 
   get isUnlocked(): boolean {
@@ -279,9 +314,20 @@ export class AudioManager extends Emitter<AudioEvents> {
       el.loop = true;
       el.preload = 'auto';
       el.addEventListener('error', () => {
+        const code = el?.error?.code ?? 0;
+        this.noteError(`music ${id}`, { name: `MediaError${code}`, message: el?.error?.message ?? '' });
+        // MEDIA_ERR_NETWORK (2) is usually transient: reload twice before giving up.  A decode/unsupported error is final.
+        const n = (this.failures.get(id) ?? 0) + 1;
+        this.failures.set(id, n);
+        if (code === 2 && n <= 2 && el) {
+          this.note(`music ${id} network error, reload ${n}`);
+          setTimeout(() => { el?.load(); this.applyMusic(); }, 600 * n);
+          return;
+        }
         this.trackAvail[id] = false;
         if (this.currentTrack === id) this.currentTrack = null;
-        this.note(`music ${id} error -> next track / synth`);
+        this.available.music = Object.values(this.trackAvail).some(Boolean);
+        this.note(`music ${id} error -> synth fallback`);
         this.applyMusic();
       });
       this.musicEls.set(id, el);
@@ -318,6 +364,12 @@ export class AudioManager extends Emitter<AudioEvents> {
       this.synth?.pauseMusic();
       return;
     }
+    // The recordings take priority: while availability is still being probed, wait (the probe calls applyMusic again)
+    // instead of starting the synth.
+    if (USE_SUPPLIED_AUDIO && !this.probeDone) {
+      this.synth?.pauseMusic();
+      return;
+    }
     if (USE_SUPPLIED_AUDIO && this.currentTrack === null) this.currentTrack = this.pickTrack();
     const id = this.currentTrack;
     if (USE_SUPPLIED_AUDIO && id) {
@@ -327,10 +379,18 @@ export class AudioManager extends Emitter<AudioEvents> {
         const token = this.runToken;
         el.play().catch((err: unknown) => {
           if (token !== this.runToken) return;
-          // Autoplay refusal is temporary (the next gesture retries via unlock()); a real failure drops the file.
-          if ((err as { name?: string })?.name === 'NotAllowedError') { this.note('music play blocked, will retry on next gesture'); return; }
+          this.lastPlayRejection = `${(err as { name?: string })?.name ?? 'Error'}: ${(err as { message?: string })?.message ?? ''}`;
+          this.noteError(`music ${id} play()`, err);
+          const name = (err as { name?: string })?.name;
+          // Autoplay refusal is temporary (the next gesture retries via unlock()).  AbortError = interrupted by pause()/load().
+          if (name === 'NotAllowedError' || name === 'AbortError') { this.note(`music play ${name}, will retry`); return; }
+          // Anything else: retry a couple of times, then (and only then) drop the file -> synth.
+          const n = (this.failures.get(`play-${id}`) ?? 0) + 1;
+          this.failures.set(`play-${id}`, n);
+          if (n <= 2) { setTimeout(() => { if (token === this.runToken) this.applyMusic(); }, 500 * n); return; }
           this.trackAvail[id] = false;
           this.currentTrack = null;
+          this.available.music = Object.values(this.trackAvail).some(Boolean);
           this.applyMusic();
         });
       }
@@ -556,6 +616,40 @@ export class AudioManager extends Emitter<AudioEvents> {
     if (this.log.length > 80) this.log.shift();
   }
 
+  private noteError(where: string, e: unknown): void {
+    const err = e as { name?: string; message?: string };
+    this.lastError = { where, name: err?.name ?? 'Error', message: err?.message ?? String(e) };
+    this.note(`error ${where}: ${this.lastError.name} ${this.lastError.message}`);
+    if (import.meta.env?.DEV) console.warn('[audio]', where, e);
+  }
+
+  /** Structured per-source status for the dev overlay / tests / real-device bug reports. */
+  diagnostics() {
+    const el = this.currentTrack ? this.musicEls.get(this.currentTrack) : undefined;
+    const cfg = this.currentTrack ? AUDIO_CONFIG.musicTracks.find((t) => t.id === this.currentTrack) : undefined;
+    const supplied = USE_SUPPLIED_AUDIO && this.available.music;
+    return {
+      source: supplied ? 'mp3' : USE_SUPPLIED_AUDIO && !this.probeDone ? 'pending' : 'synth',
+      selectedTrack: this.currentTrack,
+      url: el?.currentSrc || (cfg ? new URL(base(cfg.src), location.href).href : null),
+      probeDone: this.probeDone,
+      loadStatus: !el ? (this.probeDone ? 'none' : 'probing') : el.error ? `error:${el.error.code}` : ['empty', 'metadata', 'current', 'future', 'enough'][el.readyState] ?? 'unknown',
+      networkState: el?.networkState ?? null,
+      playbackStatus: !el ? 'none' : el.paused ? 'paused' : el.ended ? 'ended' : 'playing',
+      position: el?.currentTime ?? 0,
+      duration: Number.isFinite(el?.duration) ? el?.duration ?? 0 : 0,
+      loop: el?.loop ?? null,
+      elementVolume: el?.volume ?? null,
+      elementMuted: el?.muted ?? null,
+      effectiveVolume: this.prefs.muted ? 0 : +(this.prefs.master * this.prefs.music).toFixed(3),
+      muted: this.prefs.muted,
+      contextState: this.ctx?.state ?? 'none',
+      synthFallbackActive: !supplied && (this.probeDone || !USE_SUPPLIED_AUDIO) && this.musicWanted && this.holds.size === 0,
+      lastPlayRejection: this.lastPlayRejection,
+      lastError: this.lastError,
+    };
+  }
+
   /** Snapshot for tests and the debug overlay. */
   debug() {
     return {
@@ -571,9 +665,10 @@ export class AudioManager extends Emitter<AudioEvents> {
       ducked: this.ducked,
       musicTime: (this.currentTrack ? this.musicEls.get(this.currentTrack)?.currentTime : 0) ?? 0,
       voicePlaying: [...this.voiceEls.entries()].filter(([, e]) => !e.paused).map(([k]) => k),
-      synthMusic: !(USE_SUPPLIED_AUDIO && this.available.music) && this.musicWanted && this.holds.size === 0,
+      synthMusic: !(USE_SUPPLIED_AUDIO && (this.available.music || !this.probeDone)) && this.musicWanted && this.holds.size === 0,
       voice: this.arbiter.active?.slot ?? null,
       available: { ...this.available },
+      diag: this.diagnostics(),
       log: [...this.log],
     };
   }
@@ -589,3 +684,17 @@ export class AudioManager extends Emitter<AudioEvents> {
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/**
+ * Saved preferences must never leave the game inaudible by accident: out-of-range or near-zero volumes (from older
+ * builds / manual edits) are restored.  `muted` is an explicit choice and stays (it is shown by the sound icon).
+ */
+export function sanitizePrefs(p: AudioPrefs): AudioPrefs {
+  const vol = (v: unknown, def: number, floor: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(floor, clamp01(v)) : def);
+  return {
+    muted: p.muted === true,
+    master: vol(p.master, 0.9, 0.5),
+    music: vol(p.music, 0.7, 0.5),
+    sfx: vol(p.sfx, 0.8, 0.4),
+  };
+}

@@ -103,35 +103,41 @@ The supplied files have `[AudioTrimmer.com]` in their names (and `Runnning` has 
 normalises them into the lowercase names above, so the source filenames never reach the code or the deployed URLs.
 
 All gameplay SFX and the fallback music loop are generated at runtime with WebAudio (original, no samples).
-Availability of each MP3 is probed (HEAD request); anything missing degrades to the synthesised version with no
-console errors. Set `VITE_USE_SUPPLIED_AUDIO=false` to force synthesised audio.
+Availability of each MP3 is probed (HEAD, then a 1-byte ranged GET for hosts that refuse HEAD; one retry; an HTML
+routing fallback counts as "missing"). **The recordings always win:** while the probe is pending the game waits instead
+of starting the synth, transient media errors reload the file twice, and only a confirmed 404 / HTML response, a decode
+error or repeated play failures switch to the synthesised version (no console errors). Saved preferences are sanitised
+on load (volumes below 0.5 master / 0.5 music / 0.4 sfx are restored; an explicit mute is kept and shown by the red
+slash on the speaker icon). Set `VITE_USE_SUPPLIED_AUDIO=false` to force synthesised audio.
+
+Diagnostics: `?debug=1` then `__MEGAPIXELS__.audio.diagnostics()` returns the source (`mp3` / `synth` / `pending`),
+resolved URL, load and playback status, position, duration, loop, effective volume, mute state, `AudioContext` state,
+whether the synth fallback is active, the last `play()` rejection and the last decode/network error.
+
+### Audio tooling
+- `npm run audio:copy` — installs the four recordings from `assets-original/` (or `--from <dir>`). It matches exact
+  normalised names (hash prefixes ignored), **validates each file is a real MP3 of the approved length** (38.112 s,
+  1.097 s, 1.254 s, 3.109 s ±0.15 s) and refuses wrong, older/longer or conflicting duplicates instead of picking one.
+- `npm run audio:verify` — checks `public/assets/audio`; `node scripts/verify-audio.mjs dist/assets/audio` checks a
+  build; `node scripts/verify-audio.mjs https://<host>` checks a live deployment (HTTP 200/206, `audio/*`, not HTML,
+  valid MP3 frames, expected length). For a host behind Vercel Deployment Protection set
+  `VERCEL_AUTOMATION_BYPASS_SECRET` (sent as `x-vercel-protection-bypass`).
 
 **Never imitate or synthesise a real person's voice.** To add the Waaaaw slot, drop a recording you are licensed to
 distribute at `public/assets/audio/waaaaw.mp3`; no code change is needed.
 
 ## ⚠️ Distribution permissions — review before publishing
 
-1. **Audio.** The four supplied MP3s appear to be a commercial film song and film-meme clips. They are **git-ignored by
-   default** (`public/assets/audio/*.mp3`, `assets-original/*.mp3` in `.gitignore`). A deployment built from a fresh
-   clone therefore ships with the synthesised audio (verified: a build of a fresh checkout contains no MP3s, the
-   probe finds nothing, and the game plays the WebAudio soundtrack and defeat sounds with no errors).
-   Once the project owner has confirmed the distribution rights, commit **only the four production files** and keep
-   `assets-original/` ignored so the bracketed originals and duplicates never reach git: add these lines under the
-   existing `public/assets/audio/*.mp3` rule in `.gitignore` (or delete that rule), run `npm run audio:copy`, then
-   `git add -f` is not needed:
-   ```
-   !public/assets/audio/running.mp3
-   !public/assets/audio/running-alt.mp3
-   !public/assets/audio/out-1.mp3
-   !public/assets/audio/out-2.mp3
-   ```
-   Afterwards `git ls-files public/assets/audio` must list exactly those four files and `npm run build` must put the
-   same four in `dist/assets/audio/`.
+1. **Audio.** The four supplied MP3s are a commercial film song and film-meme clips. The project owner has explicitly
+   confirmed public distribution of **exactly these four production files**, which are tracked via an allowlist in
+   `.gitignore`: `public/assets/audio/{running,running-alt,out-1,out-2}.mp3`. Everything else stays ignored
+   (`assets-original/*.mp3`, duplicates, temporary conversions). Verify with `git ls-files public/assets/audio` and
+   `node scripts/verify-audio.mjs dist/assets/audio`.
 2. **Likeness.** The character art depicts a real, identifiable public figure. The PNGs are **not** gated — the game
    cannot run without them — so confirm you have the right to publish that likeness before pushing to a public repo
    or deploying publicly.
 
-This project makes no claim that either is cleared.
+Item 1 is confirmed by the owner (four files only); item 2 remains the owner's responsibility.
 
 ## Deploying (GitHub → Vercel, static)
 
@@ -172,7 +178,7 @@ These are the results of commands actually executed on the final tree (all from 
 
 - `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed; `dist/assets/audio/` holds the four
   MP3s in a local build.
-- `npm test` — 8 files, **91 tests passed** (movement/double-jump rules, level-integrity guard, gestures, audio arbitration).
+- `npm test` — 8 files, **102 tests passed** (movement/double-jump rules, level-integrity guard, gestures, audio arbitration).
 - `npm run test:e2e` — **126 passed, 0 failed** (desktop 64; mobile landscape 31; mobile portrait 31), including the new
   double-jump regression/level-integrity specs, audio/defeat-skip specs and the mobile multitouch specs.
 - `npm run screenshots` — 3 passed (desktop, mobile landscape, mobile portrait).
@@ -192,7 +198,13 @@ These are the results of commands actually executed on the final tree (all from 
 - **Gesture feel on glass:** swipe/tap thresholds (`DEFAULT_GESTURE_CONFIG`), the 0.65 s tap-to-continue protection
   after a defeat, double-jump timing with real thumbs, notch/safe-area layout, pull-to-refresh and edge-swipe back
   gestures inside the playfield, landscape/portrait rotation mid-run.
-- **The deployed site** once the four MP3s are cleared and committed: open the Vercel URL, hit `/assets/audio/running.mp3`
+- **Real-device checklist** (iPhone Safari, Android Chrome, desktop Chrome/Firefox, with the sound switch on): tap Start →
+  `running.mp3` is audible within ~1 s and keeps looping with no restart on run / turn / jump / double jump / landing /
+  tickets / standing still; volume is comfortable (~60–70%); wait 25–45 s of running for the short reaction (music dips
+  and recovers, never restarts); die repeatedly → music stops at once, out-1 / out-2 alternate and play once; Space / tap
+  skips; lock and unlock the phone, take a call, switch tabs and return → music resumes; mute icon (red slash) silences
+  everything and persists across reload; `__MEGAPIXELS__.audio.diagnostics().source` is `mp3`, not `synth`.
+- **The deployed site** once the four MP3s are cleared and committed: run `node scripts/verify-audio.mjs https://<host>`, then open the Vercel URL, hit `/assets/audio/running.mp3`
   etc. directly (each must return `audio/mpeg`, not the SPA's HTML), then play through a defeat and a reaction.
 
 ## Double jump
