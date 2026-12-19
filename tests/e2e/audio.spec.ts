@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { audioDebug, inGame, killPlayer, openGame, snapshot } from './helpers';
+import { HAVE_MP3S, audioDebug, inGame, killPlayer, openGame, snapshot } from './helpers';
 
 const audio = <T>(page: import('@playwright/test').Page, fn: string) =>
   page.evaluate((src) => new Function('a', `return (${src})`)((window as any).__MEGAPIXELS__.audio), fn) as Promise<T>;
 
 test.describe('soundtrack and defeat audio (element state; audibility is not asserted)', () => {
+  test.skip(!HAVE_MP3S, 'recordings are git-ignored (distribution rights unconfirmed): not present in this checkout');
   test('production MP3s are served with audio MIME types; no console errors or unexpected 404s', async ({ page, request }) => {
     const missing: string[] = [];
     page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });

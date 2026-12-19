@@ -14,7 +14,8 @@
     "test:e2e": "playwright test --grep-invert \"capture screenshots\"",
     "assets": "python3 scripts/prepare_assets.py",
     "audio:copy": "node scripts/copy-audio.mjs",
-    "screenshots": "playwright test tests/e2e/screenshots.spec.ts"
+    "screenshots": "playwright test tests/e2e/screenshots.spec.ts",
+    "audio:verify": "node scripts/verify-audio.mjs public/assets/audio"
   },
   "dependencies": {
     "phaser": "3.90.0"

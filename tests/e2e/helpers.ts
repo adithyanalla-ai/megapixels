@@ -1,4 +1,8 @@
+import { existsSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+
+/** The recordings are git-ignored until distribution rights are confirmed, so a fresh checkout has none. */
+export const HAVE_MP3S = ['running', 'running-alt', 'out-1', 'out-2'].every((f) => existsSync(`public/assets/audio/${f}.mp3`));
 
  
 export const S = 209; // walkable ground surface of World 1-1
@@ -98,6 +102,7 @@ export function audioDebug(page: Page) {
     unlocked: boolean; muted: boolean; runToken: number; musicWanted: boolean; holds: string[]; suppliedMusic: boolean; musicPlaying: boolean;
     musicTime: number; synthMusic: boolean; voice: string | null; available: Record<string, boolean>; log: string[];
     playingTracks: string[]; track: string | null; ducked: boolean; voicePlaying: string[];
+    diag: { source: string; url: string | null; probeDone: boolean; loadStatus: string; playbackStatus: string; position: number; duration: number; loop: boolean | null; effectiveVolume: number; muted: boolean; elementMuted: boolean | null; synthFallbackActive: boolean; lastPlayRejection: string | null; lastError: { where: string; name: string; message: string } | null; contextState: string };
   }>;
 }
 
