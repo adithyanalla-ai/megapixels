@@ -30,18 +30,36 @@ is needed.
 
 ## Controls
 
-| Action | Keyboard | Touch |
+| Action | Keyboard | Touch (gestures) |
 | --- | --- | --- |
-| Move | ← → / A D | ◀ ▶ buttons |
-| Jump (hold = higher) | Space / ↑ / W | JUMP |
-| Enter secret tunnel | ↓ / S | ENTER (appears only at a tunnel) |
+| Move | ← → / A D | Touch and drag left / right; keep the finger down to keep running; reverse to turn; lift to stop |
+| Jump (hold = higher) | Space / ↑ / W | Quick tap anywhere, or swipe up (up-left / up-right also run); keep the finger down for a higher jump; a second finger can tap to jump while the first keeps running |
+| Enter secret tunnel | ↓ / S | Swipe down while standing at the entrance ("Swipe down" prompt) |
 | Pause | P / Esc | pause icon |
 | Mute | M | speaker icon |
 | Restart run | R | pause menu → Restart |
 | Fullscreen | F | — |
 
-Touch controls are DOM buttons with per-pointer multitouch, and are released on blur, tab hide, pointer cancel and
-lost capture so they cannot get stuck. They show automatically on touch devices; `?touch=1` forces them on.
+### Mobile gesture controls
+
+There are **no on-screen buttons** by default: the whole screen is the gameplay surface (only the HUD pause / sound
+icons in the top-right corner are excluded from gestures).  The code lives in `src/game/input/`:
+
+- `gestureEngine.ts` — pure, deterministic gesture recogniser (CSS-pixel thresholds, `DEFAULT_GESTURE_CONFIG`).
+- `MobileGestureController.ts` — Pointer Events wiring (pointer capture, per-pointer tracking, resets on pause /
+  blur / tab hide / orientation change / restart / tunnel transition / life lost / page close).  Only `touch` and
+  `pen` pointers drive gestures; a mouse never does.
+- `InputController` merges the result with the keyboard into the same `MoveInput` the physics already used, so
+  acceleration, coyote time, jump buffering and variable jump height are untouched.
+
+Default thresholds (scaled by screen size, tune in `DEFAULT_GESTURE_CONFIG`): move 20 px, reversal dead zone 15 px,
+jump swipe 28 px within 280 ms, down swipe 36 px, tap ≤ 200 ms and ≤ 10 px, jump hold 160 ms minimum (a tap holds
+160–230 ms depending on how long it was pressed) and 350 ms maximum for a held swipe.
+
+A first-visit hint (`ui/GestureTutorial.ts`) explains the three gestures, fades after the first gesture, and is
+stored in `localStorage` (`megapixels.controls.v1`); it can be reopened from pause → GESTURE HELP.  Pause →
+`TOUCH: GESTURES / CLASSIC BUTTONS` switches to the old on-screen buttons (kept only as an accessibility option;
+they are not in the DOM unless selected).  `?touch=1` forces touch mode on, `?touch=0` off.
 
 ## Gameplay summary
 
@@ -123,18 +141,18 @@ Levels are authored as data (`src/game/levels/world1-1.ts`) behind a registry (`
 
 ## Debug helpers
 
-`window.__MEGAPIXELS__` (`{ game, audio, touch }`) exists in dev or with `?debug=1`.
+`window.__MEGAPIXELS__` (`{ game, audio, gestures, tutorial, hub, touch }`) exists in dev or with `?debug=1`.
 `?scene=game` boots straight into the level, `?scene=preview` shows the sprite sheet on baselines,
-`?bodies=1` draws physics bodies, `?touch=1` forces touch controls.
+`?bodies=1` draws physics bodies, `?touch=1` forces touch mode (gestures by default).
 
 ## Verification status
 
 These are the results of commands actually executed on the final tree:
 
 - `npm ci`, `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed.
-- `npm test` — 7 files, **52 tests passed**.
-- Playwright — **47 tests passed** (20 flow/audio/robustness + 11 gameplay/physics on desktop; 8 each on mobile
-  landscape and mobile portrait).
+- `npm test` — 8 files, **77 tests passed** (includes the pure gesture-engine and control-preference tests).
+- Playwright (`npm run test:e2e`) — **81 tests passed** (desktop flow/audio/gameplay/physics; on mobile landscape and
+  portrait, 25 gesture tests driven by real multitouch through the browser's input pipeline).
 - `npm audit --omit=dev` — 0 vulnerabilities. `npm audit` reports 6 in dev-only test tooling (vitest/esbuild dev
   server); they do not ship in the build.
 
@@ -142,8 +160,13 @@ These are the results of commands actually executed on the final tree:
 
 - Audio is verified through the engine's own state (`AudioManager.debug()`), not by listening; headless Chrome cannot
   confirm what is audible. Please play it once with sound on.
-- No real-device testing (iOS Safari / physical Android); mobile was exercised in Chrome device emulation with
-  synthetic multitouch.
-- Portrait phones show the game in the top third with controls below; the playfield is small there by design (16:9).
+- No real-device testing (iOS Safari / physical Android); mobile was exercised in Chrome device emulation with real
+  (CDP) multitouch.  The gesture thresholds in `DEFAULT_GESTURE_CONFIG` are starting values and should be tuned on
+  physical phones.
+- Portrait phones show the 16:9 game across the full width with the rest of the screen black (that area is still a
+  valid gesture surface); the playfield is small there by design.
+- A tap holds the jump for 160–230 ms (a snappy tap is a ~75 % height hop, not a minimal one) so every 64 px gap stays
+  crossable with a tap; full height needs a swipe-up held with the finger down.
+- Swipe-down tunnel entry is not buffered: the swipe must happen while standing in the entrance range.
 - The Phaser chunk is ~1.48 MB (340 KB gzip); it loads once and is cacheable.
 - The title-screen HEAD probe for the missing `waaaaw.mp3` produces one expected 404 in the browser network log.

@@ -119,7 +119,8 @@ export class MenuScene extends Phaser.Scene {
       ['MUTE ........ M', COLORS.white],
       ['RESTART ..... R', COLORS.white],
       ['FULLSCREEN .. F', COLORS.white],
-      ['TOUCH: ON-SCREEN BUTTONS', COLORS.cyan],
+      ['TOUCH: SWIPE { } MOVE  TAP OR SWIPE ^ JUMP', COLORS.cyan],
+      ['SWIPE | AT A TUNNEL TO ENTER', COLORS.cyan],
       ['HIT BOXES FROM BELOW. STOMP KODI!', COLORS.cream],
       ['TAP OR PRESS ANY KEY TO CLOSE', COLORS.grey],
     ];

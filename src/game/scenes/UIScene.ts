@@ -4,6 +4,7 @@ import { audio, bus } from '../services';
 import { COLORS, pxText } from '../ui/PixelFont';
 import { hitZone } from '../utils/camera';
 import { resetTouchState } from '../player/TouchState';
+import { inputHub } from '../input/hub';
 import type { GameScene } from './GameScene';
 
 interface Overlay {
@@ -39,6 +40,11 @@ export class UIScene extends Phaser.Scene {
 
   constructor() {
     super('UI');
+  }
+
+  /** True while a pause / end-screen / controls overlay is open (the gesture controller ignores new touches then). */
+  hasOverlay(): boolean {
+    return this.overlay !== null;
   }
 
   private get gameScene(): GameScene | null {
@@ -109,8 +115,8 @@ export class UIScene extends Phaser.Scene {
     // buttons (hit areas are larger than the icons for touch)
     this.pauseIcon = this.add.graphics().setDepth(D);
     this.soundIcon = this.add.graphics().setDepth(D);
-    hitZone(this, 428, 0, 26, 26, () => this.togglePause()).setDepth(D);
-    hitZone(this, 454, 0, 26, 26, () => { audio.unlock(); audio.toggleMute(); }).setDepth(D);
+    hitZone(this, 428, 0, 26, 26, () => { if (!inputHub.helpOpen()) this.togglePause(); }).setDepth(D);
+    hitZone(this, 454, 0, 26, 26, () => { if (inputHub.helpOpen()) return; audio.unlock(); audio.toggleMute(); }).setDepth(D);
     this.drawIcons();
   }
 
@@ -175,6 +181,7 @@ export class UIScene extends Phaser.Scene {
   // ------------------------------------------------------------------------------------- banners
   private onStart(): void {
     this.closeOverlay(false);
+    inputHub.onGameStart();
     this.ending = false;
     this.banner.forEach((o) => o.destroy());
     this.banner = [];
@@ -201,6 +208,7 @@ export class UIScene extends Phaser.Scene {
       const l = pxText(this, 240, y, it.text(), { align: 'center', depth: UI_DEPTH + 1 });
       objs.push(l);
       const z = hitZone(this, 150, y - 5, 180, 17, () => {
+        if (inputHub.helpOpen()) return; // the DOM help card sits on top of the menu
         audio.unlock();
         if (this.overlay) { this.overlay.sel = i; this.confirm(); }
       }).setDepth(UI_DEPTH + 2);
@@ -222,7 +230,7 @@ export class UIScene extends Phaser.Scene {
 
   private moveSel(d: number): void {
     const o = this.overlay;
-    if (!o || o.kind === 'controls') return;
+    if (!o || o.kind === 'controls' || inputHub.helpOpen()) return;
     o.sel = (o.sel + d + o.actions.length) % o.actions.length;
     bus.emit('sfx', 'menu');
     this.refreshSel();
@@ -231,6 +239,7 @@ export class UIScene extends Phaser.Scene {
   private confirm(): void {
     const o = this.overlay;
     if (!o) return;
+    if (inputHub.helpOpen()) return inputHub.closeHelp();
     audio.unlock();
     bus.emit('sfx', 'select');
     o.actions[o.sel]?.();
@@ -251,12 +260,14 @@ export class UIScene extends Phaser.Scene {
   }
 
   private onEsc(): void {
+    if (inputHub.helpOpen()) return inputHub.closeHelp();
     if (this.overlay?.kind === 'pause') this.resumeFromOverlay();
     else if (this.overlay?.kind === 'controls') this.showPause();
     else this.togglePause();
   }
 
   togglePause(): void {
+    if (inputHub.helpOpen()) return inputHub.closeHelp();
     if (this.overlay?.kind === 'pause') return this.resumeFromOverlay();
     if (this.canPause()) this.pauseGame();
   }
@@ -281,8 +292,21 @@ export class UIScene extends Phaser.Scene {
       { text: () => 'RESTART', action: () => this.restart() },
       { text: () => `SOUND: ${audio.muted ? 'OFF' : 'ON'}`, action: () => audio.toggleMute() },
       { text: () => 'CONTROLS', action: () => this.showControls() },
+      ...this.touchPauseItems(),
       { text: () => 'EXIT TO MENU', action: () => this.exitToMenu() },
     ]);
+  }
+
+  /** Touch-only pause-menu entries: control scheme preference + gesture help. */
+  private touchPauseItems(): Array<{ text: () => string; action: () => void }> {
+    if (!inputHub.touchRelevant()) return [];
+    return [
+      {
+        text: () => `TOUCH: ${inputHub.getScheme() === 'gesture' ? 'GESTURES' : 'CLASSIC BUTTONS'}`,
+        action: () => inputHub.setScheme(inputHub.getScheme() === 'gesture' ? 'classic' : 'gesture'),
+      },
+      { text: () => 'GESTURE HELP', action: () => inputHub.showHelp() },
+    ];
   }
 
   private showControls(): void {
@@ -292,7 +316,8 @@ export class UIScene extends Phaser.Scene {
       ['ENTER TUNNEL: | OR S', COLORS.white],
       ['PAUSE: P OR ESC   MUTE: M', COLORS.white],
       ['RESTART: R   FULLSCREEN: F', COLORS.white],
-      ['TOUCH: ON-SCREEN BUTTONS', COLORS.cyan],
+      ['TOUCH: SWIPE { } MOVE   TAP OR SWIPE ^ JUMP', COLORS.cyan],
+      ['SWIPE | AT A TUNNEL TO ENTER', COLORS.cyan],
     ], [{ text: () => 'BACK', action: () => this.showPause() }]);
   }
 
@@ -349,7 +374,7 @@ export class UIScene extends Phaser.Scene {
   // actions ------------------------------------------------------------------------------------
   private onRestartKey(): void {
     const g = this.gameScene;
-    if (!g) return;
+    if (!g || inputHub.helpOpen()) return;
     if (this.overlay?.kind === 'controls') return;
     this.restart();
   }

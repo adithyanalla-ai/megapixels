@@ -18,7 +18,7 @@
 ## Level & objects
 - [x] Level authored as data + validator (0 errors) + real-control hop test for every required gap/ledge
 - [x] Tickets (unique, no respawn), surprise boxes, clay (2 hits / 1 in Mass Mode), chickens, coconuts, drum, moving platform
-- [x] Secret tunnel + bonus room with state preserved (keyboard and touch ENTER)
+- [x] Secret tunnel + bonus room with state preserved (keyboard Down / S, touch swipe down)
 - [x] Checkpoint, pit death, 3 hearts / 3 lives, Game Over, restart restores initial state, completion + persistence
 
 ## Power-ups
@@ -43,7 +43,7 @@
 - [x] Menu operable by tap on both phone orientations
 
 ## Mobile / robustness
-- [x] Multitouch DOM controls; two fingers on one button; no stuck inputs after blur / hide / pointer-cancel
+- [x] Mobile gesture controls (swipe move, tap / swipe-up jump, swipe-down tunnel, second-finger jump); no stuck inputs after blur / hide / pointer-cancel / orientation change; optional Classic Touch Controls
 - [x] Portrait and landscape layouts; resize/rotate keeps the run
 - [x] Auto-pause when the tab is hidden
 - [~] Emulated in Chrome only; no physical-device testing

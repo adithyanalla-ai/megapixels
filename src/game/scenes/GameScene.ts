@@ -7,7 +7,7 @@ import { audio, bus, persistence } from '../services';
 import { GameState } from '../systems/GameState';
 import { PowerUpSystem } from '../systems/PowerUpSystem';
 import { InputController } from '../player/InputController';
-import { touchState } from '../player/TouchState';
+import { resetTouchState, touchState } from '../player/TouchState';
 import { Player } from '../entities/Player';
 import { BLOCK_SIZE, ClayBlock, SurpriseBox } from '../entities/Blocks';
 import { Chicken, Coconut } from '../entities/Enemies';
@@ -119,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     this.wireSystems();
     this.buildColliders();
 
+    resetTouchState(); // never inherit a finger from the menu / previous run
     this.inputCtl = new InputController(this);
     this.camCx = Phaser.Math.Clamp(this.player.x + 40, this.camMin + LOGICAL_W / 2, this.camMax - LOGICAL_W / 2);
     this.applyCamera();
@@ -466,6 +467,7 @@ export class GameScene extends Phaser.Scene {
   private loseLife(reason: 'damage' | 'pit'): void {
     if (this.mode !== 'playing') return;
     this.mode = 'defeat';
+    resetTouchState();
     this.powers.clear();
     this.player.model.speedMultiplier = 1;
     this.player.massMode = false;
@@ -547,6 +549,7 @@ export class GameScene extends Phaser.Scene {
   private useTunnel(): void {
     if (this.mode !== 'playing') return;
     this.mode = 'transition';
+    resetTouchState();
     bus.emit('sfx', 'tunnel');
     const cam = this.cameras.main;
     cam.fadeOut(220, 0, 0, 0);
@@ -749,7 +752,10 @@ export class GameScene extends Phaser.Scene {
 
     // tunnel
     if (this.nearTunnel()) {
-      this.prompt.setVisible(true).setText(this.inBonus ? '| EXIT' : '| ENTER');
+      // "|" is the pixel font's down-arrow glyph.  Touch players (gesture scheme) are told to swipe; keyboard players
+      // (and Classic Touch Controls, which have their own ENTER button) keep the original wording.
+      const swipe = touchState.lastInput === 'touch' && touchState.scheme === 'gesture';
+      this.prompt.setVisible(true).setText(swipe ? '| SWIPE DOWN' : this.inBonus ? '| EXIT' : '| ENTER');
       const x = this.inBonus ? this.level.bonus.exitX : this.level.tunnel.x;
       this.prompt.setPosition(x, S - 70);
       if (!this.inBonus) this.tunnelSprite.setFrame('tunnel_open');
@@ -859,6 +865,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------------------- public controls
   /** Called by UIScene. */
   restartRun(): void {
+    resetTouchState();
     this.respawnTimer?.remove();
     this.scene.restart();
   }

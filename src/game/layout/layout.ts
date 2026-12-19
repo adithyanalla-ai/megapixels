@@ -19,11 +19,15 @@ export function computeFit(availW: number, availH: number, reserveH = 0): FitRes
 /** Applies the fit to the DOM. Called on resize/orientation change; never touches the running game state. */
 export function installLayout(app: HTMLElement, parent: HTMLElement, onResize: () => void): () => void {
   const apply = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const touch = app.classList.contains('touch');
-    const portrait = h > w;
-    const reserve = touch && portrait ? Math.min(250, h * 0.36) : 0;
+    // Measure the stage (the app minus device safe-area insets), not the window, so the canvas and its HUD never
+    // slide under a notch or home indicator.
+    const stage = parent.parentElement ?? app;
+    const w = stage.clientWidth || window.innerWidth;
+    const h = stage.clientHeight || window.innerHeight;
+    const portrait = window.innerHeight > window.innerWidth;
+    // Only the optional Classic Touch Controls need room for buttons; the default gesture scheme uses the full screen.
+    const classic = app.classList.contains('touch');
+    const reserve = classic && portrait ? Math.min(250, h * 0.36) : 0;
     const fit = computeFit(w, h, reserve);
     app.classList.toggle('portrait', portrait);
     app.classList.toggle('landscape', !portrait);

@@ -1,12 +1,37 @@
 :root { color-scheme: dark; --bg: #120a07; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-#app { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg); }
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; }
+/* The page IS the game, so the whole app surface is the gesture surface: no browser pan / zoom / pull-to-refresh /
+   selection / callouts here.  (Nothing outside #app is affected.) */
+#app { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+#app { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg); }
 #stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; }
 #game-parent { position: relative; flex: 0 0 auto; background: #000; }
 #game-parent canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: none; }
 
-/* ---- touch controls ---------------------------------------------------------------------- */
+/* ---- gesture tutorial (first visit / pause-menu review) ------------------------------------- */
+.gesture-tutorial { position: absolute; z-index: 6; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 5px; padding: 8px 34px 8px 12px; width: max-content; max-width: min(92vw, 380px); border-radius: 10px;
+  background: rgba(18,10,7,.72); color: #ffe9b8; font: 600 13px/1.25 monospace; text-shadow: 0 1px 0 #000; pointer-events: none;
+  transition: opacity .9s ease; animation: gt-in .35s ease-out; }
+.gesture-tutorial.fading { opacity: 0; }
+.gesture-tutorial.review { top: 50%; bottom: auto; transform: translate(-50%, -50%); padding: 16px 18px; gap: 10px; font-size: 15px; pointer-events: auto;
+  background: rgba(18,10,7,.92); border: 2px solid rgba(255,233,184,.6); }
+.gt-row { display: flex; align-items: center; gap: 10px; }
+.gt-icon { flex: 0 0 38px; text-align: center; color: #ffd23f; font-size: 14px; }
+.gt-icon.arrows-h { animation: gt-h 1.3s ease-in-out infinite; }
+.gt-icon.arrows-up { animation: gt-up 1.3s ease-in-out infinite; }
+.gt-icon.arrows-down { animation: gt-down 1.3s ease-in-out infinite; }
+.gt-close { position: absolute; top: 2px; right: 2px; min-width: 30px; min-height: 30px; border: 0; border-radius: 8px; background: transparent;
+  color: #ffe9b8; font: 700 15px/1 monospace; pointer-events: auto; touch-action: manipulation; }
+.gesture-tutorial.review .gt-close { position: static; align-self: center; margin-top: 4px; padding: 8px 18px; border: 2px solid rgba(255,233,184,.7); font-size: 14px; }
+@keyframes gt-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gt-h { 0%,100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+@keyframes gt-up { 0%,100% { transform: translateY(3px); opacity: .6; } 50% { transform: translateY(-4px); opacity: 1; } }
+@keyframes gt-down { 0%,100% { transform: translateY(-3px); opacity: .6; } 50% { transform: translateY(4px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gt-icon { animation: none !important; } .gesture-tutorial { animation: none; } }
+
+/* ---- CLASSIC touch controls (optional accessibility preference; not in the DOM unless selected) ---- */
 #touch-layer { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 #app.touch #touch-layer { display: block; }
 .tbtn { position: absolute; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center;
@@ -21,7 +46,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; o
 #app.landscape .tbtn[data-b="jump"] { right: max(14px, env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 88px; }
 #app.landscape .tbtn[data-b="interact"] { right: calc(max(14px, env(safe-area-inset-right)) + 100px); bottom: 36px; }
 /* portrait: the game sits on top, buttons fill the free space underneath */
-#app.portrait #stage { justify-content: flex-start; }
+#app.touch.portrait #stage { justify-content: flex-start; }
 #app.portrait #touch-layer { top: auto; height: 100%; }
 #app.portrait .tbtn[data-b="left"] { left: 16px; bottom: 6vh; }
 #app.portrait .tbtn[data-b="right"] { left: 112px; bottom: 6vh; }

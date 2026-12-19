@@ -43,3 +43,21 @@ describe('Persistence', () => {
     expect(() => p.saveAudio({ muted: false, master: 1, music: 1, sfx: 1 })).not.toThrow();
   });
 });
+
+describe('control preferences', () => {
+  it('defaults to gesture controls with the tutorial unseen', () => {
+    expect(new Persistence(memory()).loadControls()).toEqual({ scheme: 'gesture', gestureTutorialSeen: false });
+  });
+
+  it('persists the classic-controls opt-in and the tutorial flag independently', () => {
+    const store = memory();
+    new Persistence(store).saveControls({ scheme: 'classic' });
+    new Persistence(store).saveControls({ gestureTutorialSeen: true });
+    expect(new Persistence(store).loadControls()).toEqual({ scheme: 'classic', gestureTutorialSeen: true });
+  });
+
+  it('falls back to gestures for corrupt values', () => {
+    const store = memory({ 'megapixels.controls.v1': '{"scheme":"bogus","gestureTutorialSeen":"yes"}' });
+    expect(new Persistence(store).loadControls()).toEqual({ scheme: 'gesture', gestureTutorialSeen: false });
+  });
+});
