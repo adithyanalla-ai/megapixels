@@ -59,26 +59,26 @@ describe('DefeatPicker', () => {
   });
 });
 
-describe('AltRunScheduler (25-40 s of ACTIVE play)', () => {
+describe('AltRunScheduler (25-45 s of ACTIVE play)', () => {
   it('does not fire while the player is not actively running', () => {
-    const s = new AltRunScheduler([25, 40], () => 0.5);
+    const s = new AltRunScheduler([25, 45], () => 0.5);
     let fired = false;
     for (let i = 0; i < 6000; i++) fired = fired || s.tick(16, false);
     expect(fired).toBe(false);
   });
 
-  it('fires between 25 and 40 seconds of active running', () => {
+  it('fires between 25 and 45 seconds of active running', () => {
     for (const r of [0, 0.5, 0.999]) {
-      const s = new AltRunScheduler([25, 40], () => r);
+      const s = new AltRunScheduler([25, 45], () => r);
       let t = 0;
       while (!s.tick(100, true)) t += 100;
       expect(t / 1000).toBeGreaterThanOrEqual(24.9);
-      expect(t / 1000).toBeLessThanOrEqual(40.1);
+      expect(t / 1000).toBeLessThanOrEqual(45.1);
     }
   });
 
   it('config keeps the documented range and the five slots', () => {
-    expect(AUDIO_CONFIG.altRunIntervalSec).toEqual([25, 40]);
+    expect(AUDIO_CONFIG.altRunIntervalSec).toEqual([25, 45]);
     expect(Object.keys(AUDIO_CONFIG.voices).sort()).toEqual(['altRun', 'out1', 'out2', 'waaaaw']);
     expect(AUDIO_CONFIG.voices.waaaaw.priority).toBe('mid');
   });

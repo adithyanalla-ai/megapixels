@@ -19,7 +19,9 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     expect(sn.lives).toBe(2);
     expect(['DEFEAT_01', 'DEFEAT_02']).toContain(sn.pstate);
     expect(Math.abs(sn.x - 3340)).toBeLessThan(2);
-    await page.waitForTimeout(1800);
+    // the pose is held until the (random) defeat clip ends: 1.5-3.6 s
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 8000 });
+    await page.waitForTimeout(100);
     sn = await snapshot(page);
     expect(sn.mode).toBe('playing');
     expect(sn.health).toBe(3);
@@ -214,16 +216,20 @@ test.describe('audio behaviour', () => {
     expect(a.available).toHaveProperty('waaaaw');
   });
 
-  test('alternate running clip pauses/ducks the main track, switches to the song animation, then the main track resumes', async ({ page }) => {
+  test('the short running reaction only ducks the soundtrack (never pauses or restarts it) and switches to the song animation', async ({ page }) => {
     await openGame(page);
     await press(page, 'ArrowRight', 60);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1200);
+    const before = await audioDebug(page);
     const started = await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.forceAltRun());
     expect(started).toBe(true);
     await page.waitForTimeout(150);
     let a = await audioDebug(page);
     expect(a.voice).toBe('altRun');
-    expect(a.holds).toContain('voice');
+    expect(a.holds).not.toContain('voice'); // the soundtrack is never paused for it
+    expect(a.ducked).toBe(true);
+    expect(a.musicPlaying || a.synthMusic).toBe(true);
+    if (before.suppliedMusic) expect(a.musicTime).toBeGreaterThanOrEqual(before.musicTime);
     expect(await inGame(page, (s) => s.player.songMode)).toBe(true);
     await inGame(page, (s) => { s.inputCtl.override = { right: true }; });
     await page.waitForTimeout(500);

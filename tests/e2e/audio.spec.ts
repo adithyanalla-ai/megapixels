@@ -22,7 +22,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     expect(a.available.waaaaw).toBe(false);
   });
 
-  test('silent before interaction; one track after the first key; never two tracks; alternates between sessions', async ({ page }) => {
+  test('silent before interaction; one looping track (running.mp3) after the first key; a restart never changes or doubles it', async ({ page }) => {
     await openGame(page);
     let a = await audioDebug(page);
     expect(a.unlocked).toBe(false);
@@ -31,22 +31,51 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     await page.waitForTimeout(1500);
     a = await audioDebug(page);
     expect(a.unlocked).toBe(true);
-    expect(a.playingTracks.length).toBe(1);
-    const first = a.track;
-    expect(first).not.toBeNull();
-    // restart the run a few times: the other track is picked, never both at once
-    const seen: (string | null)[] = [first];
-    for (let i = 0; i < 3; i++) {
+    expect(a.playingTracks).toEqual(['running']);
+    expect(a.track).toBe('running');
+    const loops = await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.musicEls.get('running').loop);
+    expect(loops).toBe(true);
+    for (let i = 0; i < 2; i++) {
       await inGame(page, (s) => s.restartRun());
       await page.waitForFunction(() => !!(window as any).__MEGAPIXELS__.game.scene.getScene('Game')?.player);
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(900);
       a = await audioDebug(page);
-      expect(a.playingTracks.length).toBe(1);
-      seen.push(a.track);
+      expect(a.playingTracks).toEqual(['running']);
     }
-    expect(new Set(seen).size).toBe(2);
-    for (let i = 1; i < seen.length; i++) expect(seen[i]).not.toBe(seen[i - 1]);
+    // the 1.1 s reaction is a voice clip, never a second music element
+    expect(await page.evaluate(() => [...(window as any).__MEGAPIXELS__.audio.musicEls.keys()])).toEqual(['running']);
+  });
+
+  test('short running reaction: occasional, one at a time, ducks and smoothly restores the soundtrack without restarting it', async ({ page }) => {
+    await openGame(page);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(1500);
+    const before = await audioDebug(page);
+    expect(before.playingTracks).toEqual(['running']);
+    // the scheduler is not due yet: ordinary running ticks do not trigger it
+    await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.tickRunning(10000, true, true));
+    expect((await audioDebug(page)).voicePlaying).toEqual([]);
+    // 45 s of active running later it is always due (random interval is 25-45 s)
+    await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.tickRunning(46000, true, true));
+    let a = await audioDebug(page);
+    expect(a.voicePlaying).toEqual(['altRun']);
+    expect(a.playingTracks).toEqual(['running']); // music keeps playing under it
+    expect(a.ducked).toBe(true);
+    expect(a.musicTime).toBeGreaterThanOrEqual(before.musicTime);
+    // never two reactions at once, and no retrigger while one is playing
+    const second = await page.evaluate(() => { const au = (window as any).__MEGAPIXELS__.audio; au.tickRunning(46000, true, true); return au.forceAltRun(); });
+    expect(second).toBe(false);
+    expect((await audioDebug(page)).voicePlaying).toEqual(['altRun']);
+    // it ends by itself (~1.1 s) and the duck is released; the next one needs another full interval
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.audio.debug().voicePlaying.length === 0, null, { timeout: 5000 });
+    await page.waitForTimeout(200);
+    a = await audioDebug(page);
+    expect(a.ducked).toBe(false);
+    expect(a.playingTracks).toEqual(['running']);
+    expect(a.musicTime).toBeGreaterThan(before.musicTime); // continued, not restarted
+    await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.tickRunning(10000, true, true));
+    expect((await audioDebug(page)).voicePlaying).toEqual([]);
   });
 
   test('pause holds the position, resume continues; mute persists across reload and silences', async ({ page }) => {
@@ -126,6 +155,68 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     expect(after.holds).not.toContain('defeat');
     expect(after.voicePlaying).toEqual([]);
     expect(after.playingTracks.length).toBe(1);
+  });
+
+  test('defeat: Space continues after the input-protection interval; the clip is cancelled, music resumes, exactly one respawn', async ({ page }) => {
+    await openGame(page);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.up('ArrowRight');
+    await page.waitForTimeout(1000);
+    await inGame(page, (s) => { (window as any).__resp = 0; const o = s.respawn.bind(s); s.respawn = () => { (window as any).__resp++; o(); }; });
+    await killPlayer(page);
+    await page.waitForTimeout(120);
+    await page.keyboard.press('Space'); // too early: swallowed by the protection interval
+    await page.waitForTimeout(150);
+    expect((await snapshot(page)).mode).toBe('defeat');
+    expect((await audioDebug(page)).voicePlaying.length).toBe(1);
+    await page.waitForTimeout(400); // protection over: the hint is shown
+    expect(await inGame(page, (s) => s.prompt.visible && /CONTINUE/.test(s.prompt.text))).toBe(true);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(80);
+    await page.keyboard.up('Space');
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 1500 });
+    await page.waitForTimeout(300);
+    const a = await audioDebug(page);
+    expect(a.voicePlaying).toEqual([]); // the defeat clip was cancelled at once
+    expect(a.holds).not.toContain('defeat');
+    expect(a.playingTracks).toEqual(['running']);
+    expect((await snapshot(page)).grounded).toBe(true); // the Space that continued did not also jump
+    await page.waitForTimeout(4200); // the old timer would have fired by now: it must find nothing to do
+    expect(await page.evaluate(() => (window as any).__resp)).toBe(1);
+    expect((await snapshot(page)).lives).toBe(2);
+    expect((await audioDebug(page)).voicePlaying).toEqual([]);
+  });
+
+  test('defeat without input: the clip finishes, then respawn happens exactly once (no early skip)', async ({ page }) => {
+    await openGame(page);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.up('ArrowRight');
+    await page.waitForTimeout(800);
+    await inGame(page, (s) => { (window as any).__resp = 0; const o = s.respawn.bind(s); s.respawn = () => { (window as any).__resp++; o(); }; });
+    await killPlayer(page);
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 7000 });
+    await page.waitForTimeout(3000);
+    expect(await page.evaluate(() => (window as any).__resp)).toBe(1);
+  });
+
+  test('game over can be continued with Space too: the overlay appears at once and the clip is cancelled', async ({ page }) => {
+    await openGame(page);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.up('ArrowRight');
+    await page.waitForTimeout(800);
+    for (let i = 0; i < 3; i++) {
+      await killPlayer(page);
+      await page.waitForTimeout(700);
+      await page.keyboard.down('Space');
+      await page.waitForTimeout(80);
+      await page.keyboard.up('Space');
+      if (i < 2) {
+        await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 2000 });
+        await page.waitForTimeout(250);
+      }
+    }
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'gameover', null, { timeout: 2000 });
+    expect((await audioDebug(page)).voicePlaying).toEqual([]);
   });
 
   test('restarting during the defeat clip stops it and re-initialises gameplay music', async ({ page }) => {

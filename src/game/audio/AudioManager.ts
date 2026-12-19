@@ -38,7 +38,7 @@ export class AudioManager extends Emitter<AudioEvents> {
 
   /** one element per running track; only `currentTrack` may ever be playing */
   private musicEls = new Map<MusicTrackId, HTMLAudioElement>();
-  private trackAvail: Record<MusicTrackId, boolean> = { running: false, runningAlt: false };
+  private trackAvail: Record<MusicTrackId, boolean> = { running: false };
   private currentTrack: MusicTrackId | null = null;
   private musicWanted = false;
   private ducked = false;
@@ -186,7 +186,7 @@ export class AudioManager extends Emitter<AudioEvents> {
     this.musicWanted = false;
     this.holds.clear();
     this.altRun.reset();
-    // every session picks its own running track (alternating): forget the previous one and rewind all of them
+    // a new run restarts the soundtrack from the top
     this.currentTrack = null;
     this.applyMusic();
     for (const el of this.musicEls.values()) el.currentTime = 0;
@@ -297,17 +297,11 @@ export class AudioManager extends Emitter<AudioEvents> {
     return el;
   }
 
-  /** Alternates the two supplied running tracks from one session to the next (remembered across page loads). */
+  /** The gameplay soundtrack: the first available looping track (`running.mp3`). */
   private pickTrack(): MusicTrackId | null {
-    const ids = AUDIO_CONFIG.musicTracks.map((t) => t.id).filter((id) => this.trackAvail[id]);
-    if (!ids.length) return null;
-    let last: string | null = null;
-    try { last = localStorage.getItem('megapixels.lastTrack.v1'); } catch { /* storage blocked */ }
-    const i = last ? ids.indexOf(last as MusicTrackId) : -1;
-    const next = ids[(i + 1) % ids.length];
-    try { localStorage.setItem('megapixels.lastTrack.v1', next); } catch { /* ignore */ }
-    this.note(`track ${next}`);
-    return next;
+    const id = AUDIO_CONFIG.musicTracks.map((t) => t.id).find((t) => this.trackAvail[t]) ?? null;
+    if (id) this.note(`track ${id}`);
+    return id;
   }
 
   get track(): MusicTrackId | null {
@@ -398,10 +392,8 @@ export class AudioManager extends Emitter<AudioEvents> {
     const token = this.runToken;
     this.note(`voice ${slot}`);
 
-    if (slot === 'altRun') {
-      this.hold('voice');
-      this.emit('altRunStart', undefined);
-    }
+    // The short running reaction never pauses or restarts the soundtrack: it only dips under it (see setDuck).
+    if (slot === 'altRun') this.emit('altRunStart', undefined);
 
     const el = this.voiceEl(slot);
     if (el && this.hasVoice(slot)) {
@@ -424,7 +416,7 @@ export class AudioManager extends Emitter<AudioEvents> {
         if (this.arbiter.release(claim.id)) this.afterVoice(slot);
       }, ms);
     }
-    this.setDuck(slot !== 'altRun');
+    this.setDuck(true);
     this.emit('stateChanged', undefined);
     return true;
   }
@@ -432,7 +424,8 @@ export class AudioManager extends Emitter<AudioEvents> {
   /** Lower the music under a spoken/meme clip so the clip stays intelligible. */
   private setDuck(on: boolean): void {
     this.ducked = on;
-    if (this.ctx) this.duck.gain.setTargetAtTime(on ? 0.35 : 1, this.ctx.currentTime, 0.05);
+    // quick dip, smooth (~0.6 s) recovery
+    if (this.ctx) this.duck.gain.setTargetAtTime(on ? 0.3 : 1, this.ctx.currentTime, on ? 0.04 : 0.2);
   }
 
   private afterVoice(slot: VoiceSlot): void {
@@ -442,7 +435,6 @@ export class AudioManager extends Emitter<AudioEvents> {
       this.voiceTimer = null;
     }
     if (slot === 'altRun') {
-      this.release('voice');
       this.altRun.reset();
       this.emit('altRunEnd', undefined);
     }
@@ -460,10 +452,7 @@ export class AudioManager extends Emitter<AudioEvents> {
       clearTimeout(this.voiceTimer);
       this.voiceTimer = null;
     }
-    if (claim.slot === 'altRun') {
-      this.release('voice');
-      this.emit('altRunEnd', undefined);
-    }
+    if (claim.slot === 'altRun') this.emit('altRunEnd', undefined);
   }
 
   /** Stop whatever recording is playing (restart / respawn / exit). */
@@ -473,6 +462,7 @@ export class AudioManager extends Emitter<AudioEvents> {
       this.stopVoiceClaim(cur);
       this.arbiter.clear();
     }
+    this.setDuck(false);
     this.emit('stateChanged', undefined);
   }
 
@@ -509,7 +499,7 @@ export class AudioManager extends Emitter<AudioEvents> {
     if (!this.hasVoice(slot)) return 1500;
     const d = this.voiceEls.get(slot)?.duration;
     const ms = d && Number.isFinite(d) ? d * 1000 : AUDIO_CONFIG.clipMs[slot] ?? 1500;
-    return Math.min(4500, Math.max(1500, ms + 250));
+    return Math.min(3600, Math.max(1500, ms + 250));
   }
 
   /** Game over: music is silenced; the defeat clip (if any) keeps playing. */
@@ -538,8 +528,6 @@ export class AudioManager extends Emitter<AudioEvents> {
   /** Call every frame with active-gameplay dt; plays the alternate running clip when due. */
   tickRunning(dtMs: number, running: boolean, allowed: boolean): void {
     if (!this.unlocked || !allowed || this.gamePaused) return;
-    // when the short clip is itself this session's running track it must not also be layered on top of itself
-    if (this.currentTrack === 'runningAlt') return;
     if (this.altRun.tick(dtMs, running) && !this.arbiter.active) {
       if (this.playVoice('altRun', 'chime')) this.altRun.reset();
     }

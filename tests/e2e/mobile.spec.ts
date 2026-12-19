@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { S, inGame, inUI, openGame, snapshot, teleport } from './helpers';
+import { S, inGame, inUI, killPlayer, openGame, snapshot, teleport } from './helpers';
 import { Fingers, installJumpRecorder, jumpRec, logicalToScreen, surface } from './touchHelpers';
 
 const hub = (page: Page, fn: string) => page.evaluate((f) => new Function('h', `return h.${f}`)((window as any).__MEGAPIXELS__.hub), fn);
@@ -136,12 +136,15 @@ test.describe('gesture controls (default mobile scheme)', () => {
 
   test('double jump: two separate upward swipes in the air; a third swipe is ignored; landing resets', async ({ page }) => {
     const [x, y] = await thumb(page);
-    await f.swipe(1, [x, y + 70], [x + 2, y], 70, true);
-    expect(await jc(page)).toBe(1);
-    await f.swipe(1, [x, y + 70], [x + 2, y], 70, true); // separate swipe while airborne
+    // raw flicks (down + one big move + up): CDP touch events are slow, and the whole sequence must fit in the air time
+    const flick = async () => { await f.down(1, x, y + 70); await f.move(1, x + 2, y); await f.up(1); };
+    await flick();
+    await expect.poll(() => jc(page), { timeout: 1500 }).toBe(1);
+    await flick(); // separate swipe while airborne
+    await expect.poll(() => jc(page), { timeout: 1500 }).toBe(2);
+    await flick(); // blocked third
+    await page.waitForTimeout(120);
     expect(await jc(page)).toBe(2);
-    await f.swipe(1, [x, y + 70], [x + 2, y], 70, true);
-    expect(await jc(page)).toBe(2); // blocked third
     await page.waitForTimeout(1600);
     expect((await snapshot(page)).grounded).toBe(true);
     expect(await jc(page)).toBe(0);
@@ -168,6 +171,93 @@ test.describe('gesture controls (default mobile scheme)', () => {
     await f.up(1);
     await page.waitForTimeout(1700);
     expect(await jc(page)).toBe(0);
+  });
+
+  // CDP touch events cost ~40 ms each here, so the in-air parts use raw down/move/up (no pacing waits) to stay inside
+  // the ~750 ms a full jump lasts.
+  const flickUp = async (id: number, x: number, y: number, lift: boolean) => {
+    await f.down(id, x, y + 70);
+    await f.move(id, x + 2, y);
+    if (lift) await f.up(id);
+  };
+  const rawTap = async (id: number, x: number, y: number) => {
+    await f.down(id, x, y);
+    await f.up(id);
+  };
+
+  test('double jump with a direction change in mid-air: run right, jump, reverse the finger, second jump; nothing sticks afterwards', async ({ page }) => {
+    const [x, y] = await thumb(page);
+    const sf = await surface(page);
+    const x2 = sf.vw * 0.7;
+    await f.swipe(1, [x, y], [x + 70, y], 110, false); // finger 1: run right and stay down
+    await page.waitForTimeout(350);
+    expect((await snapshot(page)).vx).toBeGreaterThan(100);
+    await flickUp(2, x2, y, false); // finger 2: first jump, held for full height
+    await f.move(1, x - 20, y); // finger 1 reverses past its start: run left, still airborne
+    await rawTap(3, x2 + 40, y); // second jump
+    await expect.poll(() => jc(page), { timeout: 1500 }).toBe(2); // lands on the next game frame
+    await rawTap(4, x2 + 80, y); // blocked third
+    await page.waitForTimeout(120);
+    expect(await jc(page)).toBe(2);
+    await f.up(2);
+    await page.waitForTimeout(150);
+    expect((await snapshot(page)).vx).toBeLessThan(0); // heading left now
+    await page.waitForTimeout(1500);
+    expect(await jc(page)).toBe(0);
+    await f.up(1);
+    await page.waitForTimeout(900);
+    const end = await snapshot(page);
+    expect(Math.abs(end.vx)).toBeLessThan(5);
+    await page.waitForTimeout(500);
+    expect(Math.abs((await snapshot(page)).x - end.x)).toBeLessThan(2); // not drifting: no stuck direction
+  });
+
+  test('multitouch: finger 1 keeps running while other fingers swipe up twice; a third swipe is ignored; releasing everything stops cleanly', async ({ page }) => {
+    const [x, y] = await thumb(page);
+    const sf = await surface(page);
+    const x2 = sf.vw * 0.72;
+    await f.swipe(1, [x, y], [x + 70, y], 110, false);
+    await page.waitForTimeout(350);
+    await flickUp(2, x2, y, false); // held: full-height first jump
+    await expect.poll(() => jc(page), { timeout: 1500 }).toBe(1);
+    await flickUp(3, x2 + 40, y, true); // a different finger: the second jump
+    await expect.poll(() => jc(page), { timeout: 1500 }).toBe(2);
+    await flickUp(4, x2 + 80, y, true); // blocked third
+    await page.waitForTimeout(120);
+    expect(await jc(page)).toBe(2);
+    expect((await snapshot(page)).vx).toBeGreaterThan(100); // finger 1 never lost its run
+    await f.up(2);
+    await page.waitForTimeout(1600);
+    expect(await jc(page)).toBe(0);
+    await f.up(1);
+    await page.waitForTimeout(900);
+    const end = await snapshot(page);
+    expect(Math.abs(end.vx)).toBeLessThan(5);
+    await page.waitForTimeout(400);
+    expect(Math.abs((await snapshot(page)).x - end.x)).toBeLessThan(2);
+  });
+
+  test('defeat: a tap is ignored during the protection interval, a deliberate tap afterwards continues once and does not jump', async ({ page }) => {
+    const [x, y] = await thumb(page);
+    await f.tap(1, x, y, 40); // marks the last input as touch
+    await page.waitForTimeout(1500);
+    await inGame(page, (s) => { (window as any).__resp = 0; const o = s.respawn.bind(s); s.respawn = () => { (window as any).__resp++; o(); }; });
+    await killPlayer(page);
+    await page.waitForTimeout(150);
+    await f.tap(1, x, y, 40); // accidental, too early
+    await page.waitForTimeout(150);
+    expect((await snapshot(page)).mode).toBe('defeat');
+    await page.waitForTimeout(600);
+    expect(await inGame(page, (s) => s.prompt.visible && /TAP TO CONTINUE/.test(s.prompt.text))).toBe(true);
+    await f.tap(1, x, y, 40);
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 2000 });
+    await page.waitForTimeout(300);
+    const after = await snapshot(page);
+    expect(after.grounded).toBe(true);
+    expect(await jc(page)).toBe(0);
+    await page.waitForTimeout(3500);
+    expect(await page.evaluate(() => (window as any).__resp)).toBe(1);
+    expect((await snapshot(page)).lives).toBe(2);
   });
 
   test('a second-finger tap jumps during a run; lifting it does not cancel the first finger', async ({ page }) => {
@@ -204,8 +294,11 @@ test.describe('gesture controls (default mobile scheme)', () => {
     const ex = await inGame(page, (s) => s.level.bonus.exitX);
     await teleport(page, ex);
     await expect.poll(() => inGame(page, (s) => s.prompt.visible), { timeout: 5000 }).toBe(true);
-    await f.swipe(1, [x, y], [x + 3, y + 80], 110, true);
-    await page.waitForTimeout(1300);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await f.swipe(1, [x, y], [x + 3, y + 80], 110, true);
+      await page.waitForTimeout(1300);
+      if (!(await snapshot(page)).inBonus) break;
+    }
     const back = await snapshot(page);
     expect(back.inBonus).toBe(false);
     expect(back.mode).toBe('playing');

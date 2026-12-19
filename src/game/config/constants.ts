@@ -29,7 +29,7 @@ export const PHYSICS = {
   gravity: 1000,
   jumpVelocity: -340,
   /** Second (mid-air) jump: a little weaker than the first so the double jump adds ~45 px instead of doubling the reach. */
-  doubleJumpVelocity: -300,
+  doubleJumpVelocity: -265,
   /** Jumps allowed between landings (ground jump + one mid-air jump). */
   maxJumps: 2,
   /** Releasing jump while rising faster than this clamps vertical speed to it (variable jump height). */

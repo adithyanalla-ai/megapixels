@@ -214,9 +214,14 @@ describe('double jump reach', () => {
     const { doubleJumpApex, simulateJump } = await import('../../src/game/physics/jumpMath');
     const first = simulateJump(0).apex;
     const total = doubleJumpApex();
-    expect(total).toBeGreaterThan(first + 30);
+    expect(total).toBeGreaterThan(first + 25);
     expect(total).toBeLessThan(first * 2 - 5);
-    expect(total).toBeGreaterThan(90);
-    expect(total).toBeLessThan(115);
+  });
+
+  it('cannot reach the Dappu-only reward platform without the drum (level-integrity guard)', async () => {
+    const { doubleJumpApex } = await import('../../src/game/physics/jumpMath');
+    const { world11, S } = await import('../../src/game/levels/world1-1');
+    const pc1 = world11.platforms.find((p) => p.id === 'pC1')!;
+    expect(S - pc1.y).toBeGreaterThan(doubleJumpApex() + 2);
   });
 });

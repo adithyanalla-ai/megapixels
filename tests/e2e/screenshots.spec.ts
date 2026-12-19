@@ -57,13 +57,24 @@ test('capture screenshots', async ({ page }, info) => {
   await page.keyboard.press('p');
   await page.waitForTimeout(300);
 
-  // defeat + game over
+  // defeat + game over (fresh run: the level-complete state above would ignore a kill)
+  await inGame(page, (s) => s.restartRun());
+  await page.waitForFunction(() => !!(window as any).__MEGAPIXELS__.game.scene.getScene('Game')?.player);
+  await page.waitForTimeout(3000); // let the WORLD 1-1 intro banner clear
+  const mode = (m: string) => page.waitForFunction((w) => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === w, m, { timeout: 8000 });
   await teleport(page, 1000);
   await killPlayer(page);
   await page.waitForTimeout(350);
   await shot(page, p, '15-defeat-animation');
-  await page.waitForTimeout(1700);
-  for (let i = 0; i < 2; i++) { await killPlayer(page); await page.waitForTimeout(1900); }
+  for (let i = 0; i < 3; i++) {
+    if (i > 0) { await killPlayer(page); await page.waitForTimeout(350); }
+    await page.waitForTimeout(500);
+    await page.keyboard.down('Space'); // continue (skips the rest of the defeat clip)
+    await page.waitForTimeout(90);
+    await page.keyboard.up('Space');
+    await mode(i < 2 ? 'playing' : 'gameover');
+    await page.waitForTimeout(300);
+  }
   await page.waitForTimeout(500);
   await shot(page, p, '16-game-over');
   await page.keyboard.press('Enter');

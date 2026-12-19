@@ -72,7 +72,7 @@ export class DefeatPicker {
   }
 }
 
-/** Counts *active* running time and says when the next alternate clip is due (25-40 s of active play). */
+/** Counts *active* running time and says when the next alternate clip is due (25-45 s of active play). */
 export class AltRunScheduler {
   private acc = 0;
   private due: number;
