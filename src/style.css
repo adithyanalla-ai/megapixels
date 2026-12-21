@@ -52,3 +52,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; o
 #app.portrait .tbtn[data-b="right"] { left: 112px; bottom: 6vh; }
 #app.portrait .tbtn[data-b="jump"] { right: 18px; bottom: 6vh; width: 92px; height: 92px; }
 #app.portrait .tbtn[data-b="interact"] { right: 26px; bottom: calc(6vh + 112px); }
+
+/* ---- portrait hint (CSS fallback where fullscreen / orientation lock are unavailable, e.g. iPhone Safari) ---- */
+.rotate-hint { position: absolute; z-index: 7; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 90vw; padding: 8px 14px;
+  border-radius: 10px; background: rgba(18,10,7,.82); color: #ffe9b8; font: 600 13px/1.25 monospace; text-align: center; border: 1px solid rgba(255,233,184,.5); touch-action: manipulation; }
+.rotate-hint[hidden] { display: none; }
+@media (orientation: landscape) { .rotate-hint { display: none; } }

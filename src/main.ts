@@ -9,6 +9,7 @@ import { inputHub } from './game/input/hub';
 import { touchState, type ControlScheme } from './game/player/TouchState';
 import type { UIScene } from './game/scenes/UIScene';
 import { audio, persistence } from './game/services';
+import { installPresentation } from './game/layout/presentation';
 
 const app = document.getElementById('app')!;
 const stage = document.getElementById('stage')!;
@@ -21,6 +22,7 @@ touchState.scheme = persistence.loadControls().scheme;
 
 const game = createGame('game-parent');
 const relayout = installLayout(app, parent, () => game.scale.refresh());
+const presentation = installPresentation(app, touchDevice, relayout);
 
 // ---------------------------------------------------------------------------------- touch controls
 // Default: swipe / tap gestures on the gameplay surface.  The old buttons only exist when the player picks
@@ -82,7 +84,7 @@ const unlockOnce = () => audio.unlock();
 
 // Debug / test hook (always on for dev builds, opt-in with ?debug=1 on production builds).
 if (import.meta.env.DEV || new URLSearchParams(location.search).get('debug') === '1') {
-  (window as unknown as Record<string, unknown>).__MEGAPIXELS__ = { game, audio, gestures, tutorial, hub: inputHub, get touch() { return classic; } };
+  (window as unknown as Record<string, unknown>).__MEGAPIXELS__ = { game, audio, presentation, gestures, tutorial, hub: inputHub, get touch() { return classic; } };
 }
 
 // Global shortcuts that work in every scene: M = mute, F = fullscreen.
@@ -90,14 +92,14 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.key === 'm' || e.key === 'M') audio.toggleMute();
   if (e.key === 'f' || e.key === 'F') {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void app.requestFullscreen?.().catch(() => undefined);
+    presentation.toggleFullscreen();
   }
 });
 document.addEventListener('fullscreenchange', () => relayout());
 
 // Route closed / hot reload: release every listener and held input so nothing leaks or sticks.
 const teardown = () => {
+  presentation.dispose();
   gestures.dispose();
   classic?.dispose();
   tutorial.dispose();
