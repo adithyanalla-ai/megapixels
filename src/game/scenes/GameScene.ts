@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import {
   CAM_ORIGIN_X, CAM_ORIGIN_Y, DEPTH, GROUND_Y, LOGICAL_H, LOGICAL_W, MASS, PHYSICS, SCORE, SPRITE_SCALE,
+  ONE_WAY_THICKNESS,
 } from '../config/constants';
 import { createAnimations } from '../animations/animationDefs';
 import { audio, bus, persistence } from '../services';
@@ -176,13 +177,13 @@ export class GameScene extends Phaser.Scene {
     for (const p of lv.platforms) this.addPlatform(p);
     for (const m of lv.movers) {
       const w = FRAME_W[m.kind] / 2;
-      const z = this.zone((m.x1 + m.x2) / 2, m.y + 4, w, 8, true);
+      const z = this.zone((m.x1 + m.x2) / 2, m.y + ONE_WAY_THICKNESS / 2, w, ONE_WAY_THICKNESS, true);
       const body = z.body as Phaser.Physics.Arcade.Body;
       body.setImmovable(true).setAllowGravity(false);
       body.checkCollision.down = body.checkCollision.left = body.checkCollision.right = false;
       const sprite = this.add.image(z.x, m.y, 'platforms', `plat_${m.kind}`).setOrigin(0.5, 0).setScale(SPRITE_SCALE).setDepth(DEPTH.platforms);
-      z.setPosition(m.x1, m.y + 4);
-      body.reset(m.x1, m.y + 4);
+      z.setPosition(m.x1, m.y + ONE_WAY_THICKNESS / 2);
+      body.reset(m.x1, m.y + ONE_WAY_THICKNESS / 2);
       body.setVelocityX(m.speed);
       this.movers.push({ zone: z, sprite, x1: m.x1, x2: m.x2, dir: 1, speed: m.speed });
     }
@@ -211,7 +212,7 @@ export class GameScene extends Phaser.Scene {
   private addPlatform(p: PlatformData): void {
     const w = FRAME_W[p.kind] / 2;
     this.add.image(p.x, p.y, 'platforms', `plat_${p.kind}`).setOrigin(0.5, 0).setScale(SPRITE_SCALE).setDepth(DEPTH.platforms);
-    const z = this.zone(p.x, p.y + 4, w - 2, 8);
+    const z = this.zone(p.x, p.y + ONE_WAY_THICKNESS / 2, w - 2, ONE_WAY_THICKNESS);
     const body = z.body as Phaser.Physics.Arcade.StaticBody;
     body.checkCollision.down = body.checkCollision.left = body.checkCollision.right = false;
     this.oneWay.push(z);
@@ -453,6 +454,8 @@ export class GameScene extends Phaser.Scene {
       popup(this, c.x, c.y - 30, `+${SCORE.chickenStomp}`, COLORS.cream);
       burst(this, c.x, c.y - 12);
       bus.emit('sfx', 'stomp');
+      // the funny reaction: once per defeated chicken, skipped while another recording speaks (never on damage)
+      audio.enemyDefeated();
     }
   }
 

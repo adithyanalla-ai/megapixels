@@ -10,7 +10,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     const missing: string[] = [];
     page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
     const errors = await openGame(page, 'scene=game', 1500);
-    for (const f of ['running', 'running-alt', 'out-1', 'out-2']) {
+    for (const f of ['running', 'running-alt', 'out-1', 'out-2', 'running-unq-1', 'running-unq-2', 'out-3', 'chicken-defeat']) {
       const res = await request.get(`/assets/audio/${f}.mp3`);
       expect(res.status(), f).toBe(200);
       expect(res.headers()['content-type'], f).toMatch(/audio\/mpeg|audio\/mp3/);
@@ -23,7 +23,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     expect(a.available.waaaaw).toBe(false);
   });
 
-  test('silent before interaction; one looping track (running.mp3) after the first key; a restart never changes or doubles it', async ({ page }) => {
+  test('silent before interaction; exactly one playlist track (running-unq-1/2) after the first key, never the old running.mp3; a restart never doubles it', async ({ page }) => {
     await openGame(page);
     let a = await audioDebug(page);
     expect(a.unlocked).toBe(false);
@@ -32,20 +32,23 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     await page.waitForTimeout(1500);
     a = await audioDebug(page);
     expect(a.unlocked).toBe(true);
-    expect(a.playingTracks).toEqual(['running']);
-    expect(a.track).toBe('running');
-    const loops = await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.musicEls.get('running').loop);
-    expect(loops).toBe(true);
+    expect(a.playingTracks.length).toBe(1);
+    expect(['unq1', 'unq2']).toContain(a.track);
+    expect(a.playingTracks).toEqual([a.track]);
+    // two tracks form a shuffled playlist (each ends and hands over to the other); a lone track would loop
+    const loops = await page.evaluate(() => [...(window as any).__MEGAPIXELS__.audio.musicEls.values()].map((e: HTMLAudioElement) => e.loop));
+    expect(loops.every((l: boolean) => l === false)).toBe(true);
     for (let i = 0; i < 2; i++) {
       await inGame(page, (s) => s.restartRun());
       await page.waitForFunction(() => !!(window as any).__MEGAPIXELS__.game.scene.getScene('Game')?.player);
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(900);
       a = await audioDebug(page);
-      expect(a.playingTracks).toEqual(['running']);
+      expect(a.playingTracks.length).toBe(1);
     }
-    // the 1.1 s reaction is a voice clip, never a second music element
-    expect(await page.evaluate(() => [...(window as any).__MEGAPIXELS__.audio.musicEls.keys()])).toEqual(['running']);
+    // only the two new running recordings ever exist as music elements; the 1.1 s reaction is a voice clip
+    const keys = await page.evaluate(() => [...(window as any).__MEGAPIXELS__.audio.musicEls.keys()]);
+    expect(keys.every((k: string) => ['unq1', 'unq2'].includes(k))).toBe(true);
   });
 
   test('short running reaction: occasional, one at a time, ducks and smoothly restores the soundtrack without restarting it', async ({ page }) => {
@@ -53,7 +56,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(1500);
     const before = await audioDebug(page);
-    expect(before.playingTracks).toEqual(['running']);
+    expect(before.playingTracks.length).toBe(1);
     // the scheduler is not due yet: ordinary running ticks do not trigger it
     await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.tickRunning(10000, true, true));
     expect((await audioDebug(page)).voicePlaying).toEqual([]);
@@ -61,7 +64,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.tickRunning(46000, true, true));
     let a = await audioDebug(page);
     expect(a.voicePlaying).toEqual(['altRun']);
-    expect(a.playingTracks).toEqual(['running']); // music keeps playing under it
+    expect(a.playingTracks).toEqual(before.playingTracks); // music keeps playing under it
     expect(a.ducked).toBe(true);
     expect(a.musicTime).toBeGreaterThanOrEqual(before.musicTime);
     // never two reactions at once, and no retrigger while one is playing
@@ -73,8 +76,9 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     await page.waitForTimeout(200);
     a = await audioDebug(page);
     expect(a.ducked).toBe(false);
-    expect(a.playingTracks).toEqual(['running']);
-    expect(a.musicTime).toBeGreaterThan(before.musicTime); // continued, not restarted
+    expect(a.playingTracks.length).toBe(1);
+    // continued, not restarted (the 6-11 s playlist may legitimately have handed over to the next track meanwhile)
+    if (a.track === before.track) expect(a.musicTime).toBeGreaterThan(before.musicTime);
     await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.tickRunning(10000, true, true));
     expect((await audioDebug(page)).voicePlaying).toEqual([]);
   });
@@ -105,7 +109,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     expect((await audioDebug(page)).muted).toBe(true);
   });
 
-  for (const variant of [1, 2] as const) {
+  for (const variant of [1, 2, 3] as const) {
     test(`defeat clip Out ${variant}: music stops at once, the clip plays exactly once, the pose is held, then control returns`, async ({ page }) => {
       await openGame(page);
       await page.keyboard.press('ArrowRight');
@@ -113,14 +117,14 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
       expect((await audioDebug(page)).playingTracks.length).toBe(1);
       const slot = `out${variant}`;
       const variantPicked = await page.evaluate(
-        ([v]) => { const a = (window as any).__MEGAPIXELS__.audio; a.lifeLost(v); return a.debug(); }, [variant] as const);
+        ([v]) => { const a = (window as any).__MEGAPIXELS__.audio; a.pendingDefeat = `out${v}`; a.lifeLost(1); return a.debug(); }, [variant] as const);
       expect(variantPicked.playingTracks).toEqual([]);
       expect(variantPicked.voicePlaying).toEqual([slot]);
       expect(variantPicked.holds).toContain('defeat');
       // duplicate defeat events do not replay the clip
       await page.waitForTimeout(150);
       const t1 = await page.evaluate((s) => (window as any).__MEGAPIXELS__.audio.voiceEls.get(s).currentTime, slot);
-      await page.evaluate((v) => (window as any).__MEGAPIXELS__.audio.lifeLost(v), variant);
+      await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.lifeLost(1));
       const d = await audioDebug(page);
       expect(d.log.some((l) => l.includes('lifeLost ignored'))).toBe(true);
       const t2 = await page.evaluate((s) => (window as any).__MEGAPIXELS__.audio.voiceEls.get(s).currentTime, slot);
@@ -138,9 +142,8 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     const a = await audioDebug(page);
     expect(a.playingTracks).toEqual([]);
     expect(a.voicePlaying.length).toBe(1);
-    expect(['out1', 'out2']).toContain(a.voicePlaying[0]);
-    const clip = a.voicePlaying[0];
-    const holdMs = await audio<number>(page, `a.defeatHoldMs(${clip === 'out1' ? 1 : 2})`);
+    expect(['out1', 'out2', 'out3']).toContain(a.voicePlaying[0]);
+    const holdMs = await audio<number>(page, 'a.defeatHoldMs()');
     expect(holdMs).toBeGreaterThanOrEqual(1500);
     // animation: dead pose holds on its final frame while the clip is still running
     await page.waitForTimeout(1100);
@@ -148,7 +151,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     expect(frame.mode).not.toBe('playing');
     // wait for control to return: the hold is about as long as the clip
     const t0 = Date.now();
-    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 7000 });
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 9000 });
     expect(Date.now() - t0 + 1350).toBeGreaterThanOrEqual(holdMs - 400);
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(1000);
@@ -180,9 +183,9 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     const a = await audioDebug(page);
     expect(a.voicePlaying).toEqual([]); // the defeat clip was cancelled at once
     expect(a.holds).not.toContain('defeat');
-    expect(a.playingTracks).toEqual(['running']);
+    expect(a.playingTracks.length).toBe(1);
     expect((await snapshot(page)).grounded).toBe(true); // the Space that continued did not also jump
-    await page.waitForTimeout(4200); // the old timer would have fired by now: it must find nothing to do
+    await page.waitForTimeout(6600); // the old timer would have fired by now: it must find nothing to do
     expect(await page.evaluate(() => (window as any).__resp)).toBe(1);
     expect((await snapshot(page)).lives).toBe(2);
     expect((await audioDebug(page)).voicePlaying).toEqual([]);
@@ -195,7 +198,7 @@ test.describe('soundtrack and defeat audio (element state; audibility is not ass
     await page.waitForTimeout(800);
     await inGame(page, (s) => { (window as any).__resp = 0; const o = s.respawn.bind(s); s.respawn = () => { (window as any).__resp++; o(); }; });
     await killPlayer(page);
-    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 7000 });
+    await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 9000 });
     await page.waitForTimeout(3000);
     expect(await page.evaluate(() => (window as any).__resp)).toBe(1);
   });

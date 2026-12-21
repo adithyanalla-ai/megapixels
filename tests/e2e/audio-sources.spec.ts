@@ -3,12 +3,12 @@ import { HAVE_MP3S, audioDebug, inGame, killPlayer, openGame, snapshot } from '.
 
 // Original recordings vs synth fallback.  Element state only: headless runs can never prove that sound is audible.
 
-const EXPECTED: Record<string, number> = { running: 38.112, 'running-alt': 1.097, 'out-1': 1.254, 'out-2': 3.109 };
+const EXPECTED: Record<string, number> = { running: 38.112, 'running-alt': 1.097, 'out-1': 1.254, 'out-2': 3.109, 'running-unq-1': 6.24, 'running-unq-2': 10.684, 'out-3': 5.538, 'chicken-defeat': 6.713 };
 
 test.describe('original recordings (present in this checkout)', () => {
   test.skip(!HAVE_MP3S, 'recordings are git-ignored (distribution rights unconfirmed): not present in this checkout');
 
-  test('the four served files are the approved recordings (real MP3 data, expected durations, never an HTML fallback)', async ({ page }) => {
+  test('the eight served files are the approved recordings (real MP3 data, expected durations, never an HTML fallback)', async ({ page }) => {
     await openGame(page);
     const res = await page.evaluate(async (exp) => {
       const out: Record<string, { status: number; type: string; dur: number; html: boolean }> = {};
@@ -33,38 +33,40 @@ test.describe('original recordings (present in this checkout)', () => {
     }
   });
 
-  test('original audio has priority: running.mp3 is the source, looping, unmuted, volume > 0, position advances, synth inactive', async ({ page }) => {
+  test('original audio has priority: a running-unq track is the source, unmuted, 40 % volume, position advances, synth inactive', async ({ page }) => {
     await openGame(page);
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => (window as any).__MEGAPIXELS__.audio.debug().diag.position > 0.5, null, { timeout: 8000 });
     const a = await audioDebug(page);
     expect(a.diag.source).toBe('mp3');
-    expect(a.diag.url).toMatch(/\/assets\/audio\/running\.mp3$/);
+    expect(a.diag.url).toMatch(/\/assets\/audio\/running-unq-[12]\.mp3$/);
     expect(a.diag.playbackStatus).toBe('playing');
-    expect(a.diag.loop).toBe(true);
+    expect(a.diag.loop).toBe(false); // short tracks form a shuffled playlist instead of looping one clip
     expect(a.diag.muted).toBe(false);
     expect(a.diag.elementMuted).toBe(false);
-    expect(a.diag.effectiveVolume).toBeGreaterThanOrEqual(0.6);
-    expect(a.diag.effectiveVolume).toBeLessThanOrEqual(0.7);
+    expect(a.diag.effectiveVolume).toBeCloseTo(0.4, 2);
     expect(a.diag.synthFallbackActive).toBe(false);
     expect(a.synthMusic).toBe(false);
-    expect(a.diag.duration).toBeGreaterThan(37.9);
+    expect(a.diag.duration).toBeGreaterThan(6);
     expect(a.diag.lastPlayRejection).toBeNull();
     const t0 = a.diag.position;
     await page.waitForTimeout(800);
     expect((await audioDebug(page)).diag.position).toBeGreaterThan(t0);
   });
 
-  test('music is never restarted by movement, jumps, double jump, landing or standing still', async ({ page }) => {
+  test('music continues through movement, jumps, double jump, landing or standing still (same track, position only moves forward)', async ({ page }) => {
     await openGame(page);
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => (window as any).__MEGAPIXELS__.audio.debug().diag.position > 0.6, null, { timeout: 8000 });
-    let last = (await audioDebug(page)).diag.position;
+    const first = await audioDebug(page);
+    let last = first.diag.position;
     const check = async () => {
-      const d = (await audioDebug(page)).diag;
-      expect(d.position, 'position only moves forward (looping at 38 s is out of reach here)').toBeGreaterThanOrEqual(last);
-      expect(d.playbackStatus).toBe('playing');
-      last = d.position;
+      const a = await audioDebug(page);
+      expect(a.diag.playbackStatus).toBe('playing');
+      expect(a.playingTracks.length).toBe(1);
+      // the playlist may hand over to the other track once the first one ends; within a track the position never goes back
+      if (a.track === first.track) expect(a.diag.position, 'never restarted').toBeGreaterThanOrEqual(last - 0.05);
+      last = a.diag.position;
     };
     await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await check();
     await page.keyboard.press('Space'); await page.waitForTimeout(150);
@@ -72,7 +74,7 @@ test.describe('original recordings (present in this checkout)', () => {
     await page.keyboard.up('ArrowRight');
     await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(300); await check();
     await page.keyboard.up('ArrowLeft'); await page.waitForTimeout(600); await check(); // standing still
-    expect((await audioDebug(page)).playingTracks).toEqual(['running']);
+    expect((await audioDebug(page)).playingTracks.length).toBe(1);
   });
 
   test('defeat: soundtrack stops at once, exactly one recording plays, hold derives from the loaded clip length', async ({ page }) => {
@@ -85,15 +87,15 @@ test.describe('original recordings (present in this checkout)', () => {
     expect(a.playingTracks).toEqual([]);
     expect(a.voicePlaying.length).toBe(1);
     const [slot] = a.voicePlaying;
-    expect(['out1', 'out2']).toContain(slot);
-    const hold = await page.evaluate((s) => (window as any).__MEGAPIXELS__.audio.defeatHoldMs(s === 'out1' ? 1 : 2), slot);
-    const want = slot === 'out1' ? 1254 : 3109;
-    expect(hold).toBeGreaterThanOrEqual(Math.min(3600, Math.max(1500, want + 250)) - 60);
-    expect(hold).toBeLessThanOrEqual(Math.min(3600, Math.max(1500, want + 250)) + 60);
+    expect(['out1', 'out2', 'out3']).toContain(slot);
+    // the hold follows the ACTUAL loaded duration of the chosen clip (+250 ms), not a hard-coded constant
+    const real = await page.evaluate((s) => (window as any).__MEGAPIXELS__.audio.voiceEls.get(s).duration, slot);
+    const hold = await page.evaluate(() => (window as any).__MEGAPIXELS__.audio.defeatHoldMs());
+    expect(hold).toBeCloseTo(Math.min(6200, Math.max(1500, real * 1000 + 250)), -1);
   });
 
   test('a slow availability probe never starts synth music; the original takes over when the probe resolves', async ({ page }) => {
-    await page.route('**/assets/audio/running.mp3', async (route) => {
+    await page.route('**/assets/audio/running-unq-*.mp3', async (route) => {
       if (route.request().method() === 'HEAD') await new Promise((r) => setTimeout(r, 1800));
       await route.continue();
     });
@@ -124,7 +126,7 @@ test.describe('original recordings (present in this checkout)', () => {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(800);
     const d = (await audioDebug(page)).diag;
-    expect(d.effectiveVolume).toBeGreaterThanOrEqual(0.25);
+    expect(d.effectiveVolume).toBeGreaterThanOrEqual(0.125); // floors: master 0.5 x music 0.25
     expect(d.muted).toBe(false);
   });
 });
@@ -148,7 +150,7 @@ test.describe('synth fallback (recordings unavailable)', () => {
   });
 
   test('an HTML routing fallback served for the MP3 URL is treated as missing, not as audio', async ({ page }) => {
-    await page.route('**/assets/audio/running.mp3', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }));
+    await page.route('**/assets/audio/running-unq-*.mp3', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }));
     await openGame(page);
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(1500);

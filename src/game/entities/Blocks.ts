@@ -3,7 +3,8 @@ import { DEPTH, SPRITE_SCALE } from '../config/constants';
 import type { BoxData, ClayData, RewardType } from '../levels/types';
 import { dust } from './fx';
 
-export const BLOCK_SIZE = 28;
+export { BLOCK_SIZE } from '../config/constants';
+import { BLOCK_SIZE } from '../config/constants';
 
 /** Zone-backed static solid. The visual sprite is separate so it can bounce without moving the collider. */
 function solidZone(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Zone {

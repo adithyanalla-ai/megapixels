@@ -1,0 +1,269 @@
+{
+ "levelHash": "ff2575ef",
+ "goalRoute": [
+  {
+   "from": "ground0@0",
+   "to": "ground1@1216",
+   "need": 1,
+   "window": 54,
+   "plan": {
+    "d": 1,
+    "cx": 1148,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 0,
+   "fromX1": 1152,
+   "toX0": 1216,
+   "toX1": 1856,
+   "toTop": 209
+  },
+  {
+   "from": "ground1@1216",
+   "to": "ground2@1920",
+   "need": 1,
+   "window": 60,
+   "plan": {
+    "d": 1,
+    "cx": 1851,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 1216,
+   "fromX1": 1856,
+   "toX0": 1920,
+   "toX1": 3552,
+   "toTop": 209
+  },
+  {
+   "from": "ground2@1920",
+   "to": "ground3@3616",
+   "need": 1,
+   "window": 54,
+   "plan": {
+    "d": 1,
+    "cx": 3548,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 1920,
+   "fromX1": 3552,
+   "toX0": 3616,
+   "toX1": 4000,
+   "toTop": 209
+  },
+  {
+   "from": "ground3@3616",
+   "to": "ground4@4064",
+   "need": 1,
+   "window": 54,
+   "plan": {
+    "d": 1,
+    "cx": 3996,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 3616,
+   "fromX1": 4000,
+   "toX0": 4064,
+   "toX1": 4352,
+   "toTop": 209
+  },
+  {
+   "from": "ground4@4064",
+   "to": "mD1:left",
+   "need": 1,
+   "window": 102,
+   "plan": {
+    "d": 1,
+    "cx": 4288,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 4064,
+   "fromX1": 4352,
+   "toX0": 4335.25,
+   "toX1": 4420.75,
+   "toTop": 209
+  },
+  {
+   "from": "mD1:left",
+   "to": "ground5@4480",
+   "need": 1,
+   "window": 60,
+   "plan": {
+    "d": 1,
+    "cx": 4412.25,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 4335.25,
+   "fromX1": 4420.75,
+   "toX0": 4480,
+   "toX1": 5088,
+   "toTop": 209
+  },
+  {
+   "from": "ground5@4480",
+   "to": "ground6@5152",
+   "need": 1,
+   "window": 48,
+   "plan": {
+    "d": 1,
+    "cx": 5085,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 4480,
+   "fromX1": 5088,
+   "toX0": 5152,
+   "toX1": 5440,
+   "toTop": 209
+  },
+  {
+   "from": "ground6@5152",
+   "to": "pE1",
+   "need": 1,
+   "window": 102,
+   "plan": {
+    "d": 1,
+    "cx": 5406,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 5152,
+   "fromX1": 5440,
+   "toX0": 5442.25,
+   "toX1": 5525.75,
+   "toTop": 181
+  },
+  {
+   "from": "pE1",
+   "to": "pE2",
+   "need": 1,
+   "window": 90,
+   "plan": {
+    "d": 1,
+    "cx": 5504.25,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 5442.25,
+   "fromX1": 5525.75,
+   "toX0": 5546.25,
+   "toX1": 5629.75,
+   "toTop": 153
+  },
+  {
+   "from": "pE2",
+   "to": "pE3",
+   "need": 1,
+   "window": 90,
+   "plan": {
+    "d": 1,
+    "cx": 5608.25,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 5546.25,
+   "fromX1": 5629.75,
+   "toX0": 5650.25,
+   "toX1": 5733.75,
+   "toTop": 125
+  },
+  {
+   "from": "pE3",
+   "to": "ground7@5760",
+   "need": 1,
+   "window": 102,
+   "plan": {
+    "d": 1,
+    "cx": 5706.25,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 0,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 5650.25,
+   "fromX1": 5733.75,
+   "toX0": 5760,
+   "toX1": 6816,
+   "toTop": 209
+  }
+ ],
+ "secretReel": [
+  {
+   "from": "bonus-floor",
+   "to": "pS1",
+   "need": 2,
+   "window": 108,
+   "plan": {
+    "d": 1,
+    "cx": 7101,
+    "hold1": 5,
+    "td": 0.535,
+    "hold2": 0.09,
+    "air": "keep",
+    "drum": false
+   },
+   "fromX0": 7000,
+   "fromX1": 7480,
+   "toX0": 7178.25,
+   "toX1": 7261.75,
+   "toTop": 147
+  }
+ ],
+ "dappu": [
+  {
+   "from": "ground2@1920",
+   "to": "pC1",
+   "need": 3,
+   "window": 6,
+   "plan": {
+    "d": 1,
+    "cx": 2670,
+    "hold1": 5,
+    "td": -1,
+    "hold2": 5,
+    "air": "keep",
+    "drum": true
+   },
+   "fromX0": 1920,
+   "fromX1": 3552,
+   "toX0": 2725,
+   "toX1": 2855,
+   "toTop": 113
+  }
+ ]
+}

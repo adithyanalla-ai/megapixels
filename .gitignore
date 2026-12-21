@@ -9,11 +9,16 @@ test-results/
 !.env.example
 
 # ---- AUDIO PERMISSIONS --------------------------------------------------------------------------
-# The project owner confirmed public distribution of exactly these four production recordings.  Everything else
+# The project owner confirmed public distribution of exactly these eight production recordings (the original four, plus
+# the two running tracks, out-3 and the chicken reaction).  Everything else
 # (the AudioTrimmer originals in assets-original/, duplicates, temporary conversions) stays out of git.
 public/assets/audio/*.mp3
 !public/assets/audio/running.mp3
 !public/assets/audio/running-alt.mp3
 !public/assets/audio/out-1.mp3
 !public/assets/audio/out-2.mp3
+!public/assets/audio/running-unq-1.mp3
+!public/assets/audio/running-unq-2.mp3
+!public/assets/audio/out-3.mp3
+!public/assets/audio/chicken-defeat.mp3
 assets-original/*.mp3

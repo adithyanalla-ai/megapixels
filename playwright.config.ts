@@ -27,12 +27,12 @@ export default defineConfig({
     { name: 'desktop', testIgnore: /mobile\.spec\.ts/, use: { viewport: { width: 1280, height: 720 } } },
     {
       name: 'mobile-landscape',
-      testMatch: /(mobile|screenshots)\.spec\.ts/,
+      testMatch: /(mobile|screenshots|levelrun)\.spec\.ts/,
       use: { ...devices['Pixel 7 landscape'], launchOptions, viewport: { width: 844, height: 390 } },
     },
     {
       name: 'mobile-portrait',
-      testMatch: /(mobile|screenshots)\.spec\.ts/,
+      testMatch: /(mobile|screenshots|levelrun)\.spec\.ts/,
       use: { ...devices['Pixel 7'], launchOptions, viewport: { width: 390, height: 844 } },
     },
   ],
