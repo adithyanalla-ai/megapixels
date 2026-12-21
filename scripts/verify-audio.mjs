@@ -43,4 +43,4 @@ for (const [name, exp] of Object.entries(EXPECTED)) {
   console.log(`ok   ${name}  ${meta ? meta + '  ' : ''}${buf.length} bytes  ${info.durationSec.toFixed(3)} s (${exp.note})`);
 }
 if (failed) { console.log(`${failed} of ${Object.keys(EXPECTED).length} recordings failed`); process.exit(1); }
-console.log('all four recordings verified');
+console.log('all recordings verified');

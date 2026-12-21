@@ -1,7 +1,7 @@
 import { Persistence, type AudioPrefs } from '../storage/storage';
 import { Emitter } from '../utils/emitter';
-import { AUDIO_CONFIG, USE_SUPPLIED_AUDIO, type MusicTrackId, type SfxName, type VoiceSlot } from './audioConfig';
-import { AltRunScheduler, DefeatPicker, VoiceArbiter, type VoiceClaim } from './VoiceArbiter';
+import { AUDIO_CONFIG, LEVELS, USE_SUPPLIED_AUDIO, type DefeatSlot, type MusicTrackId, type SfxName, type VoiceSlot } from './audioConfig';
+import { AltRunScheduler, DefeatPicker, TrackShuffler, VoiceArbiter, type VoiceClaim } from './VoiceArbiter';
 import { Synth } from './Synth';
 
 type Hold = 'voice' | 'defeat' | 'pause' | 'hidden' | 'complete';
@@ -38,7 +38,11 @@ export class AudioManager extends Emitter<AudioEvents> {
 
   /** one element per running track; only `currentTrack` may ever be playing */
   private musicEls = new Map<MusicTrackId, HTMLAudioElement>();
-  private trackAvail: Record<MusicTrackId, boolean> = { running: false };
+  private trackAvail: Record<MusicTrackId, boolean> = { unq1: false, unq2: false };
+  /** per-track gain node: fades each track in/out so playlist transitions are smooth */
+  private trackGains = new Map<MusicTrackId, GainNode>();
+  private shuffler = new TrackShuffler<MusicTrackId>();
+  private musicWatch: number | null = null;
   private currentTrack: MusicTrackId | null = null;
   private musicWanted = false;
   private ducked = false;
@@ -46,7 +50,10 @@ export class AudioManager extends Emitter<AudioEvents> {
   private holds = new Set<Hold>();
   private voiceEls = new Map<VoiceSlot, HTMLAudioElement>();
   private routed = new WeakSet<HTMLAudioElement>();
-  private available: Record<'music' | VoiceSlot, boolean> = { music: false, altRun: false, out1: false, out2: false, waaaaw: false };
+  private available: Record<'music' | VoiceSlot, boolean> = { music: false, altRun: false, out1: false, out2: false, out3: false, chickenDefeat: false, waaaaw: false };
+  private voiceGains = new Map<VoiceSlot, GainNode>();
+  /** defeat recording chosen by pickDefeatVariant() for the defeat that is about to start */
+  private pendingDefeat: DefeatSlot = 'out1';
   private probed: Promise<void>;
   /** false until the availability probe has finished: synth music must never start merely because we are still waiting */
   private probeDone = false;
@@ -247,6 +254,7 @@ export class AudioManager extends Emitter<AudioEvents> {
   stopMusic(): void {
     this.musicWanted = false;
     this.applyMusic();
+    this.stopWatch();
     for (const el of this.musicEls.values()) el.currentTime = 0;
     this.synth?.stopMusic();
   }
@@ -311,8 +319,12 @@ export class AudioManager extends Emitter<AudioEvents> {
       if (!cfg || typeof Audio === 'undefined') return null;
       el = new Audio();
       el.src = base(cfg.src);
-      el.loop = true;
+      // The tracks are short: they are played as a shuffled playlist (see advanceTrack), not looped one by one.
+      el.loop = false;
       el.preload = 'auto';
+      el.addEventListener('ended', () => {
+        if (this.currentTrack === id && this.musicWanted && this.holds.size === 0) this.advanceTrack();
+      });
       el.addEventListener('error', () => {
         const code = el?.error?.code ?? 0;
         this.noteError(`music ${id}`, { name: `MediaError${code}`, message: el?.error?.message ?? '' });
@@ -327,14 +339,17 @@ export class AudioManager extends Emitter<AudioEvents> {
         this.trackAvail[id] = false;
         if (this.currentTrack === id) this.currentTrack = null;
         this.available.music = Object.values(this.trackAvail).some(Boolean);
-        this.note(`music ${id} error -> synth fallback`);
+        this.note(`music ${id} error -> next track / synth fallback`);
         this.applyMusic();
       });
       this.musicEls.set(id, el);
     }
     if (this.ctx && !this.routed.has(el)) {
       try {
-        this.ctx.createMediaElementSource(el).connect(this.duck);
+        const gain = this.ctx.createGain();
+        gain.gain.value = 1;
+        this.ctx.createMediaElementSource(el).connect(gain).connect(this.duck);
+        this.trackGains.set(id, gain);
         this.routed.add(el);
       } catch {
         /* keep element volume control */
@@ -343,11 +358,57 @@ export class AudioManager extends Emitter<AudioEvents> {
     return el;
   }
 
-  /** The gameplay soundtrack: the first available looping track (`running.mp3`). */
+  private availableTracks(): MusicTrackId[] {
+    return AUDIO_CONFIG.musicTracks.map((t) => t.id).filter((t) => this.trackAvail[t]);
+  }
+
+  /** The gameplay soundtrack: a random available track, never the one that played last (when there is a choice). */
   private pickTrack(): MusicTrackId | null {
-    const id = AUDIO_CONFIG.musicTracks.map((t) => t.id).find((t) => this.trackAvail[t]) ?? null;
+    const id = this.shuffler.next(this.availableTracks());
     if (id) this.note(`track ${id}`);
     return id;
+  }
+
+  /** The track ended: start another one (random, not the same) from its beginning; a single track simply repeats. */
+  private advanceTrack(): void {
+    const prev = this.currentTrack;
+    const next = this.pickTrack();
+    if (!next) return;
+    this.currentTrack = next;
+    for (const [id, el] of this.musicEls) if (id !== next && !el.paused) el.pause();
+    const el = this.musicEl(next);
+    if (el) {
+      el.currentTime = 0;
+      el.loop = false;
+    }
+    this.note(`advance ${prev} -> ${next}`);
+    this.applyMusic();
+  }
+
+  /** Smooth edges: 0.35 s fade-in at the start and fade-out before the end of every track. */
+  static envelope(pos: number, dur: number): number {
+    const F = 0.35;
+    const fin = Math.min(1, pos / F);
+    const fout = Number.isFinite(dur) && dur > 0 ? Math.min(1, Math.max(0, (dur - pos) / F)) : 1;
+    return Math.max(0, Math.min(fin, fout));
+  }
+
+  private startWatch(): void {
+    if (this.musicWatch !== null || typeof window === 'undefined') return;
+    this.musicWatch = window.setInterval(() => {
+      const id = this.currentTrack;
+      const el = id ? this.musicEls.get(id) : undefined;
+      if (!id || !el || el.paused) return;
+      const g = this.trackGains.get(id);
+      if (g && this.ctx) g.gain.setTargetAtTime(AudioManager.envelope(el.currentTime, el.duration), this.ctx.currentTime, 0.04);
+    }, 80);
+  }
+
+  private stopWatch(): void {
+    if (this.musicWatch !== null) {
+      clearInterval(this.musicWatch);
+      this.musicWatch = null;
+    }
   }
 
   get track(): MusicTrackId | null {
@@ -362,6 +423,7 @@ export class AudioManager extends Emitter<AudioEvents> {
     if (!shouldPlay) {
       if (this.currentTrack) this.musicEls.get(this.currentTrack)?.pause();
       this.synth?.pauseMusic();
+      this.stopWatch();
       return;
     }
     // The recordings take priority: while availability is still being probed, wait (the probe calls applyMusic again)
@@ -375,6 +437,8 @@ export class AudioManager extends Emitter<AudioEvents> {
     if (USE_SUPPLIED_AUDIO && id) {
       this.synth?.pauseMusic();
       const el = this.musicEl(id);
+      if (el) el.loop = this.availableTracks().length === 1; // a lone track repeats; otherwise the playlist advances
+      this.startWatch();
       if (el && el.paused) {
         const token = this.runToken;
         el.play().catch((err: unknown) => {
@@ -424,7 +488,11 @@ export class AudioManager extends Emitter<AudioEvents> {
     }
     if (this.ctx && !this.routed.has(el)) {
       try {
-        this.ctx.createMediaElementSource(el).connect(this.voiceBus);
+        // per-recording level (dialogue 90 %, defeat 100 %): a gain node, because element.volume is ignored on iOS
+        const gain = this.ctx.createGain();
+        gain.gain.value = AUDIO_CONFIG.voices[slot].volume;
+        this.ctx.createMediaElementSource(el).connect(gain).connect(this.voiceBus);
+        this.voiceGains.set(slot, gain);
         this.routed.add(el);
       } catch {
         /* fall back to element volume */
@@ -445,6 +513,9 @@ export class AudioManager extends Emitter<AudioEvents> {
   private playVoice(slot: VoiceSlot, fallback: SfxName | null): boolean {
     if (!this.unlocked) return false;
     const cfg = AUDIO_CONFIG.voices[slot];
+    // Recordings with no synthesised stand-in (the chicken reaction) are skipped entirely when unavailable:
+    // no claim, no ducking, no phantom 0.9 s channel hold.
+    if ((cfg as { fallback?: boolean }).fallback === false && !this.hasVoice(slot)) return false;
     const decision = this.arbiter.request(slot, cfg.priority, performance.now(), (cfg as { cooldownMs?: number }).cooldownMs ?? 0);
     if (!decision.allowed) return false;
     if (decision.interrupt) this.stopVoiceClaim(decision.interrupt);
@@ -485,7 +556,9 @@ export class AudioManager extends Emitter<AudioEvents> {
   private setDuck(on: boolean): void {
     this.ducked = on;
     // quick dip, smooth (~0.6 s) recovery
-    if (this.ctx) this.duck.gain.setTargetAtTime(on ? 0.3 : 1, this.ctx.currentTime, on ? 0.04 : 0.2);
+    // while a recording speaks the soundtrack sits at LEVELS.duck (15 %) of full scale, whatever the music volume is
+    const dipped = Math.min(1, LEVELS.duck / Math.max(0.05, this.prefs.music));
+    if (this.ctx) this.duck.gain.setTargetAtTime(on ? dipped : 1, this.ctx.currentTime, on ? 0.04 : 0.2);
   }
 
   private afterVoice(slot: VoiceSlot): void {
@@ -540,26 +613,46 @@ export class AudioManager extends Emitter<AudioEvents> {
 
   // ---------------------------------------------------------------------------------------------
   // semantic events used by the game
-  /** Choose which defeat variant (1|2) to use; the scene uses the same value for the animation. */
+  /**
+   * Choose the defeat recording (out-1 / out-2 / out-3, random, never the same twice in a row) and the matching pose.
+   * Returns the animation variant (1|2); the recording is remembered for lifeLost() / defeatHoldMs().
+   */
   pickDefeatVariant(): 1 | 2 {
-    return this.defeatPicker.pick({ 1: this.hasVoice('out1'), 2: this.hasVoice('out2') });
+    const avail = { out1: this.hasVoice('out1'), out2: this.hasVoice('out2'), out3: this.hasVoice('out3') };
+    const pick = this.defeatPicker.pick(avail);
+    this.pendingDefeat = pick.slot;
+    this.note(`defeat pick ${pick.slot} pose ${pick.variant}`);
+    return pick.variant;
   }
 
-  lifeLost(variant: 1 | 2): void {
+  get defeatClip(): DefeatSlot {
+    return this.pendingDefeat;
+  }
+
+  lifeLost(_variant?: 1 | 2): void {
     // One defeat clip per defeat: a duplicate event while the 'defeat' hold is still set must not replay it.
     if (this.holds.has('defeat')) { this.note('lifeLost ignored (duplicate)'); return; }
     this.holds.add('defeat');
     this.applyMusic(); // running music stops immediately
-    this.playVoice(variant === 1 ? 'out1' : 'out2', 'lifeLost');
+    this.playVoice(this.pendingDefeat, 'lifeLost'); // defeat outranks every other recording and cancels a chicken reaction
   }
 
-  /** How long the defeat pose is held: at least the classic 1.5 s, or until the defeat clip has finished. */
-  defeatHoldMs(variant: 1 | 2): number {
-    const slot: VoiceSlot = variant === 1 ? 'out1' : 'out2';
+  /** How long the defeat pose is held: at least the classic 1.5 s, or until the (actual, loaded) defeat clip has finished. */
+  defeatHoldMs(_variant?: 1 | 2): number {
+    const slot = this.pendingDefeat;
     if (!this.hasVoice(slot)) return 1500;
     const d = this.voiceEls.get(slot)?.duration;
     const ms = d && Number.isFinite(d) ? d * 1000 : AUDIO_CONFIG.clipMs[slot] ?? 1500;
-    return Math.min(3600, Math.max(1500, ms + 250));
+    return Math.min(6200, Math.max(1500, ms + 250));
+  }
+
+  /**
+   * Chiranjeevi stomped (or mass-mode crushed) a chicken: the funny reaction plays once, ducks the soundtrack and is
+   * skipped when another recording of equal or higher priority is speaking.  Returns whether it started.
+   */
+  enemyDefeated(): boolean {
+    if (!this.unlocked || this.holds.has('defeat')) return false;
+    return this.playVoice('chickenDefeat', null);
   }
 
   /** Game over: music is silenced; the defeat clip (if any) keeps playing. */
@@ -691,10 +784,15 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
  */
 export function sanitizePrefs(p: AudioPrefs): AudioPrefs {
   const vol = (v: unknown, def: number, floor: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(floor, clamp01(v)) : def);
+  // Preferences saved by earlier builds still hold the old defaults (master 0.9 / music 0.7 / sfx 0.8): move them to the new mix.
+  const legacy = p.master === 0.9 && p.music === 0.7 && p.sfx === 0.8;
+  if (legacy) return { muted: p.muted === true, master: LEVELS_DEFAULT.master, music: LEVELS_DEFAULT.music, sfx: LEVELS_DEFAULT.sfx };
   return {
     muted: p.muted === true,
-    master: vol(p.master, 0.9, 0.5),
-    music: vol(p.music, 0.7, 0.5),
-    sfx: vol(p.sfx, 0.8, 0.4),
+    master: vol(p.master, LEVELS_DEFAULT.master, 0.5),
+    music: vol(p.music, LEVELS_DEFAULT.music, 0.25),
+    sfx: vol(p.sfx, LEVELS_DEFAULT.sfx, 0.3),
   };
 }
+
+const LEVELS_DEFAULT = { master: 1, music: LEVELS.music, sfx: LEVELS.sfx };

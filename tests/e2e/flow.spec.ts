@@ -19,7 +19,7 @@ test.describe('game flow: checkpoint, lives, game over, restart, completion', ()
     expect(sn.lives).toBe(2);
     expect(['DEFEAT_01', 'DEFEAT_02']).toContain(sn.pstate);
     expect(Math.abs(sn.x - 3340)).toBeLessThan(2);
-    // the pose is held until the (random) defeat clip ends: 1.5-3.6 s
+    // the pose is held until the (random) defeat clip ends: 1.5-5.8 s
     await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 8000 });
     await page.waitForTimeout(100);
     sn = await snapshot(page);
@@ -252,7 +252,7 @@ test.describe('audio behaviour', () => {
     await killPlayer(page);
     await page.waitForTimeout(150);
     const a = await audioDebug(page);
-    expect(['out1', 'out2']).toContain(a.voice);
+    expect(['out1', 'out2', 'out3']).toContain(a.voice);
     expect(a.holds).not.toContain('voice');
     // control returns once the defeat clip has finished (1.5 s minimum, <= 4.5 s): the final frame is held meanwhile
     await page.waitForFunction(() => (window as any).__MEGAPIXELS__.game.scene.getScene('Game').mode === 'playing', null, { timeout: 6000 });

@@ -16,6 +16,11 @@ export const GROUND_Y = 206;
 export const GROUND_SURFACE_OFFSET = 3;
 
 export const PLAYER_BODY = { w: 16, h: 40 };
+/** One-way platform colliders (top = the visible surface).  Thicker than the per-step fall distance (maxFallSpeed / 60 + gravity step < 8 px) so nothing can tunnel through. */
+export const ONE_WAY_THICKNESS = 14;
+/** Surprise / clay blocks are 28x28 logical px; tickets are collected inside a 20x16 box (shared with the level simulator). */
+export const BLOCK_SIZE = 28;
+export const TICKET_HIT = { w: 20, h: 16 };
 
 /** Tunable movement values (logical px / second). Tuned by playtest, see docs in LEVEL-1-DESIGN.md. */
 export const PHYSICS = {

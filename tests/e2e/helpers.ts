@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 
 /** The recordings are git-ignored until distribution rights are confirmed, so a fresh checkout has none. */
-export const HAVE_MP3S = ['running', 'running-alt', 'out-1', 'out-2'].every((f) => existsSync(`public/assets/audio/${f}.mp3`));
+export const HAVE_MP3S = ['running', 'running-alt', 'out-1', 'out-2', 'running-unq-1', 'running-unq-2', 'out-3', 'chicken-defeat'].every((f) => existsSync(`public/assets/audio/${f}.mp3`));
 
  
 export const S = 209; // walkable ground surface of World 1-1

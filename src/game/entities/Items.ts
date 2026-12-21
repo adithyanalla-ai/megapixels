@@ -38,4 +38,4 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   }
 }
 
-export const TICKET_HIT = { w: 20, h: 16 };
+export { TICKET_HIT } from '../config/constants';

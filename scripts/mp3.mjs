@@ -38,11 +38,15 @@ export function mp3Info(buf) {
   return { ok: true, durationSec: seconds, frames, sampleRate };
 }
 
-/** The approved production recordings and their expected lengths. */
+/** The approved production recordings and their expected lengths (seconds). `legacy` = kept for the record, not in the default mix. */
 export const EXPECTED = {
-  'running.mp3': { sec: 38.112, note: 'looping soundtrack' },
+  'running.mp3': { sec: 38.112, note: 'original 38 s song (legacy, no longer a default soundtrack)', legacy: true },
   'running-alt.mp3': { sec: 1.097, note: 'short running reaction' },
   'out-1.mp3': { sec: 1.254, note: 'defeat 1' },
   'out-2.mp3': { sec: 3.109, note: 'defeat 2' },
+  'running-unq-1.mp3': { sec: 6.24, note: 'background track 1' },
+  'running-unq-2.mp3': { sec: 10.684, note: 'background track 2' },
+  'out-3.mp3': { sec: 5.538, note: 'defeat 3' },
+  'chicken-defeat.mp3': { sec: 6.713, note: 'chicken stomp reaction' },
 };
 export const TOLERANCE_SEC = 0.15;

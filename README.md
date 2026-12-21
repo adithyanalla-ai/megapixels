@@ -84,15 +84,25 @@ Resizing/rotating never resets the run.
 
 ## Audio
 
-`AudioManager` is event-driven, with priority arbitration (low/mid/high), run tokens so stale async callbacks cannot
-fire after a restart, master/music/sfx volume, mute, auto-pause on tab hide, and persisted preferences.
+`AudioManager` is event-driven with one central priority arbiter, run tokens (stale async callbacks cannot fire after a
+restart), per-bus volumes, mute, auto-pause on tab hide and persisted preferences.
+
+**Priority (highest wins, one dialogue at a time):** defeat › level complete › Mass Mode › enemy defeat › special reward ›
+running reaction › background music. A higher clip replaces a lower one; a lower one is dropped while a higher speaks.
+Music is *ducked*, never restarted. **Levels:** background 40 %, dialogue 90 %, defeat 100 %, SFX 55 %, ducked music 15 %
+(`LEVELS` in `src/game/audio/audioConfig.ts`).
 
 | Slot | File | Behaviour |
 | --- | --- | --- |
-| Running music | `running.mp3` (supplied `Running-[AudioTrimmer.com].mp3`, ~38 s) | The one looping gameplay soundtrack. Starts after the first user interaction; never two at once; pauses/resumes at the same position; never restarted on jump/turn (only a new run restarts it) |
-| Running reaction | `running-alt.mp3` (supplied `Runnning-…`, three n's, ~1.1 s) | **Not a soundtrack.** An occasional comedic reaction while actively running, at a random 25–45 s interval. It only *ducks* the soundtrack (quick dip, ~0.6 s smooth recovery); the soundtrack is never paused or restarted. One reaction at a time; any defeat or reward clip outranks it |
-| Defeat 1 / 2 | `out-1.mp3` (`Out 1-…`, 1.25 s) / `out-2.mp3` (`Out 2-…`, 3.11 s) | Alternate on each lost life with DEFEAT_01 / DEFEAT_02. Running music stops immediately, the clip plays exactly once (duplicate defeat events are ignored) and the defeat pose holds its last frame. Control returns when the clip ends (1.5–3.6 s), **or immediately on Space** (desktop, after 0.35 s) / **a deliberate tap** (touch, after 0.65 s), which also cancels the clip. The skip, the timer and restart all go through one guarded `endDefeat`, so a stale callback can never respawn twice or replay audio |
-| Waaaaw reaction | `waaaaw.mp3` (**not supplied**) | Plays once with the REWARD_REACTION animation while music ducks temporarily; missing file → synthesised chime, no errors |
+| Background music | `running-unq-1.mp3` (6.24 s) and `running-unq-2.mp3` (10.68 s) | Both are continuous music snippets (no pauses), so they are played as a **shuffled playlist**, not as a loop of one short clip: random start per session, the two alternate, each fades in/out over 0.35 s, never two at once, continues through run / jump / tickets, pauses and resumes at the same position, stops on defeat and starts again after respawn |
+| Legacy music | `running.mp3` ("Raamma Chilakamma", 38 s) | **Preserved but no longer selected** (`legacyMusic` in the config) |
+| Running reaction | `running-alt.mp3` (~1.1 s) | Occasional reaction while running (random 25–45 s). Ducks the music only |
+| Chicken defeat | `chicken-defeat.mp3` (6.71 s, `After Beating chicken`) | Once per *successfully defeated* chicken (stomp / Mass Mode), never on damage. Music ducks to 15 % and recovers smoothly; skipped if a higher clip is speaking; cancelled by a player defeat. Score, bounce and particles are unchanged. No synth substitute (`fallback:false`) |
+| Player defeat | `out-1.mp3` (1.25 s), `out-2.mp3` (3.11 s), `out-3.mp3` (5.54 s, `Out 1`) | Random pick, never the same clip twice in a row; the DEFEAT_01/02 pose alternates independently. The pose holds for the real clip length + 0.25 s (1.5–6.2 s), **or until Space** (desktop, after 0.35 s) / **a deliberate tap** (touch, after 0.65 s), which cancels the clip. Skip, timer and restart all go through one guarded `endDefeat` |
+| Waaaaw reaction | `waaaaw.mp3` (**not supplied**) | Plays once with REWARD_REACTION while music ducks; missing file → synthesised chime. Never invented |
+
+**Not auditioned:** the recordings were validated by file analysis (real MP3, expected length, silence ratio), not by
+listening. Their content was inferred from that analysis; please confirm by ear that each plays what you expect.
 
 Browser rules: the `AudioContext` and every `<audio>` element are unlocked on the first click / tap / key press /
 Start Game (each element is primed with a muted play-then-pause so iOS Safari allows later programmatic playback);
@@ -107,7 +117,7 @@ Availability of each MP3 is probed (HEAD, then a 1-byte ranged GET for hosts tha
 routing fallback counts as "missing"). **The recordings always win:** while the probe is pending the game waits instead
 of starting the synth, transient media errors reload the file twice, and only a confirmed 404 / HTML response, a decode
 error or repeated play failures switch to the synthesised version (no console errors). Saved preferences are sanitised
-on load (volumes below 0.5 master / 0.5 music / 0.4 sfx are restored; an explicit mute is kept and shown by the red
+on load (the old 0.9/0.7/0.8 defaults migrate to master 1 / music 0.4 / sfx 0.55; floors 0.5 / 0.25 / 0.3 are restored; an explicit mute is kept and shown by the red
 slash on the speaker icon). Set `VITE_USE_SUPPLIED_AUDIO=false` to force synthesised audio.
 
 Diagnostics: `?debug=1` then `__MEGAPIXELS__.audio.diagnostics()` returns the source (`mp3` / `synth` / `pending`),
@@ -115,9 +125,8 @@ resolved URL, load and playback status, position, duration, loop, effective volu
 whether the synth fallback is active, the last `play()` rejection and the last decode/network error.
 
 ### Audio tooling
-- `npm run audio:copy` — installs the four recordings from `assets-original/` (or `--from <dir>`). It matches exact
-  normalised names (hash prefixes ignored), **validates each file is a real MP3 of the approved length** (38.112 s,
-  1.097 s, 1.254 s, 3.109 s ±0.15 s) and refuses wrong, older/longer or conflicting duplicates instead of picking one.
+- `npm run audio:copy` — installs the eight recordings from `assets-original/` (or `--from <dir>`). It matches exact
+  normalised names (hash prefixes ignored), **validates each file is a real MP3 of the approved length** (38.112, 1.097, 1.254, 3.109, 6.24, 10.684, 5.538, 6.713 s ±0.15 s; the two `Out_1` recordings are told apart by length) and refuses wrong, older/longer or conflicting duplicates instead of picking one.
 - `npm run audio:verify` — checks `public/assets/audio`; `node scripts/verify-audio.mjs dist/assets/audio` checks a
   build; `node scripts/verify-audio.mjs https://<host>` checks a live deployment (HTTP 200/206, `audio/*`, not HTML,
   valid MP3 frames, expected length). For a host behind Vercel Deployment Protection set
@@ -128,16 +137,16 @@ distribute at `public/assets/audio/waaaaw.mp3`; no code change is needed.
 
 ## ⚠️ Distribution permissions — review before publishing
 
-1. **Audio.** The four supplied MP3s are a commercial film song and film-meme clips. The project owner has explicitly
-   confirmed public distribution of **exactly these four production files**, which are tracked via an allowlist in
-   `.gitignore`: `public/assets/audio/{running,running-alt,out-1,out-2}.mp3`. Everything else stays ignored
+1. **Audio.** The supplied MP3s are a commercial film song and film-meme clips. The project owner stated they are cleared for
+   public distribution and asked for **exactly these eight production files** to be allowlisted in `.gitignore`:
+   `public/assets/audio/{running,running-alt,out-1,out-2,running-unq-1,running-unq-2,out-3,chicken-defeat}.mp3`. Everything else stays ignored
    (`assets-original/*.mp3`, duplicates, temporary conversions). Verify with `git ls-files public/assets/audio` and
    `node scripts/verify-audio.mjs dist/assets/audio`.
 2. **Likeness.** The character art depicts a real, identifiable public figure. The PNGs are **not** gated — the game
    cannot run without them — so confirm you have the right to publish that likeness before pushing to a public repo
    or deploying publicly.
 
-Item 1 is confirmed by the owner (four files only); item 2 remains the owner's responsibility.
+Item 1 relies on the owner's statement (eight files only); item 2 remains the owner's responsibility.
 
 ## Deploying (GitHub → Vercel, static)
 
@@ -172,11 +181,31 @@ Levels are authored as data (`src/game/levels/world1-1.ts`) behind a registry (`
 `?scene=game` boots straight into the level, `?scene=preview` shows the sprite sheet on baselines,
 `?bodies=1` draws physics bodies, `?touch=1` forces touch mode (gestures by default).
 
+## Level accessibility (World 1-1 polish)
+
+`src/game/levels/reachSim.ts` replays real jump trajectories through the game's own `MovementModel` (60 Hz, collision
+against solids, blocks and one-way platforms, drum bounce, coyote, a release before the air jump, the exact ticket
+hit-boxes) and classifies every platform, mover position, block top and collectible as *walk / single / double / drum*.
+`npx vite-node scripts/reach-report.ts` regenerates `docs/REACHABILITY.md` and `docs/reach-plan.json` (about a minute).
+
+Result: **nothing is unreachable and no level geometry needed to move.** The mandatory route to the cinema needs single
+jumps only (narrowest take-off window 36–54 px against 64 px gaps); 105 of 105 main-level collectibles are obtainable
+(12 walking, 88 single jump, 5 around the Dappu platform with a double jump or the drum); the secret reel platform needs
+the double jump by design; `pC1` (96 px up) is Dappu-only by design. Optional shortcuts such as block tops and the 128 px
+double-jump gap are reported, not treated as mandatory. The unit test fails if the level or physics change without the
+report being regenerated.
+
+Collision changes: one-way platform and mover colliders are 14 px thick (top unchanged) instead of 8, so the 7.9 px per
+step maximum fall can never tunnel through a thin platform. `tests/e2e/collision.spec.ts` checks collider vs sprite,
+landing height, platform edges, pass-through from below, no tunnelling and mover carry; `tests/e2e/levelrun.spec.ts`
+plays World 1-1 from the spawn to the cinema with a scripted player (no teleports, no retries), plus the Dappu drum and
+the secret room, on desktop and both mobile layouts.
+
 ## Verification status
 
 These are the results of commands actually executed on the final tree (all from a clean run, after the last code change):
 
-- `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed; `dist/assets/audio/` holds the four
+- `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — succeed; `dist/assets/audio/` holds the eight
   MP3s in a local build.
 - `npm test` — 8 files, **102 tests passed** (movement/double-jump rules, level-integrity guard, gestures, audio arbitration).
 - `npm run test:e2e` — **126 passed, 0 failed** (desktop 64; mobile landscape 31; mobile portrait 31), including the new
@@ -191,7 +220,7 @@ These are the results of commands actually executed on the final tree (all from 
 
 ## Manual verification still required (not possible in headless CI)
 
-- **Audible playback** of `running.mp3`, the 1.1 s reaction, `out-1.mp3`/`out-2.mp3`: all automated checks read element
+- **Audible playback** of `running-unq-1/2.mp3`, the 1.1 s reaction, `chicken-defeat.mp3`, `out-1/2/3.mp3`: all automated checks read element
   state (`paused`, `currentTime`, ducking flag, which clips are playing), never actual sound.
 - **iOS Safari (iPhone) and Android Chrome on real devices:** first-tap audio unlock, `AudioContext` resume after
   locking/unlocking the phone and after a call or Siri interruption, silent-switch behaviour, background-tab pause.
@@ -199,12 +228,12 @@ These are the results of commands actually executed on the final tree (all from 
   after a defeat, double-jump timing with real thumbs, notch/safe-area layout, pull-to-refresh and edge-swipe back
   gestures inside the playfield, landscape/portrait rotation mid-run.
 - **Real-device checklist** (iPhone Safari, Android Chrome, desktop Chrome/Firefox, with the sound switch on): tap Start →
-  `running.mp3` is audible within ~1 s and keeps looping with no restart on run / turn / jump / double jump / landing /
+  one of the two running tracks is audible within ~1 s, the other follows it with a soft fade and neither restarts on run / turn / jump / double jump / landing /
   tickets / standing still; volume is comfortable (~60–70%); wait 25–45 s of running for the short reaction (music dips
-  and recovers, never restarts); die repeatedly → music stops at once, out-1 / out-2 alternate and play once; Space / tap
+  and recovers, never restarts); die repeatedly → music stops at once, out-1 / out-2 / out-3 vary and play once; stomp a chicken → its clip plays once and the music dips and recovers; Space / tap
   skips; lock and unlock the phone, take a call, switch tabs and return → music resumes; mute icon (red slash) silences
   everything and persists across reload; `__MEGAPIXELS__.audio.diagnostics().source` is `mp3`, not `synth`.
-- **The deployed site** once the four MP3s are cleared and committed: run `node scripts/verify-audio.mjs https://<host>`, then open the Vercel URL, hit `/assets/audio/running.mp3`
+- **The deployed site** once the eight MP3s are committed: run `node scripts/verify-audio.mjs https://<host>`, then open the Vercel URL, hit `/assets/audio/running-unq-1.mp3`
   etc. directly (each must return `audio/mpeg`, not the SPA's HTML), then play through a defeat and a reaction.
 
 ## Double jump

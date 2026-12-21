@@ -339,7 +339,7 @@ test.describe('level integrity with the second jump (desktop)', () => {
       await teleport(page, 4280);
       await inGame(page, (sc) => { sc.player.invulnerableMs = 60000; });
       await page.waitForTimeout(350);
-      const r = await inGame(page, (s, a) => new Promise<{ endX: number; fell: boolean }>((resolve) => {
+      const r = await inGame(page, (s, a) => new Promise<{ endX: number; fell: boolean; moverX: number }>((resolve) => {
         const t0 = performance.now();
         let t1 = -1;
         let took = false;
@@ -352,13 +352,16 @@ test.describe('level integrity with the second jump (desktop)', () => {
           const g = s.player.grounded;
           if (!took && !g && t1 >= 0) took = true;
           const landed = took && g;
-          if (landed || s.player.y > 290 || performance.now() - t0 > 3500) { clearInterval(iv); s.inputCtl.override = null; resolve({ endX: s.player.x, fell: s.player.y > 290 }); }
+          if (landed || s.player.y > 290 || performance.now() - t0 > 3500) { clearInterval(iv); s.inputCtl.override = null; resolve({ endX: s.player.x, fell: s.player.y > 290, moverX: s.movers[0].zone.x }); }
         }, 4);
       }), { edge: 4352, k });
-      // it either lands on the mover or (if the mover is at the other end of its track) falls: never on the far ground
+      // it either lands on the mover or (if the mover is at the other end of its track) falls: never on the far ground.
+      // The mover's right end (track end 4454 + half its 85 px width) reaches x≈4497, i.e. it overlaps the far ledge's x-range,
+      // so "on the mover" is decided by the mover's own position, not by a fixed x bound.
       if (!r.fell) {
         expect(r.endX).toBeGreaterThan(4352);
-        expect(r.endX).toBeLessThan(4480);
+        const onMover = Math.abs(r.endX - r.moverX) <= 85.5 / 2 + 8;
+        expect(r.endX < 4480 || onMover, `landed at ${r.endX.toFixed(1)} with the mover at ${r.moverX.toFixed(1)}`).toBe(true);
       }
       await page.waitForTimeout(500);
     }

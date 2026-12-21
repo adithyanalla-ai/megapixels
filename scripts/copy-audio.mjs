@@ -23,6 +23,11 @@ const targets = {
   'running-alt.mp3': ['runnning', 'runnningaudiotrimmercom'],
   'out-1.mp3': ['out1', 'out1audiotrimmercom'],
   'out-2.mp3': ['out2', 'out2audiotrimmercom'],
+  'running-unq-1.mp3': ['runningunq1', 'runningunq'],
+  'running-unq-2.mp3': ['runningunq2'],
+  // supplied as "Out 1(1).mp3" / "Out_1.mp3": the same stem as the original Out 1, told apart by its length (5.5 s vs 1.25 s)
+  'out-3.mp3': ['out1', 'out11', 'out1copy'],
+  'chicken-defeat.mp3': ['afterbeatingchicken', 'afterbeatingchicken1'],
 };
 // ignores an upload-hash prefix such as "9a23cc35-"
 const norm = (name) => name.replace(/\.mp3$/i, '').replace(/^[0-9a-f]{8}-/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -36,10 +41,20 @@ mkdirSync(outDir, { recursive: true });
 const files = readdirSync(srcDir).filter((f) => /\.mp3$/i.test(f)).sort();
 let problems = 0;
 for (const [to, stems] of Object.entries(targets)) {
-  // exact stem match only, so "Running" never captures "Runnning" (three n's)
-  const matches = files.filter((f) => stems.includes(norm(f)));
+  const want = EXPECTED[to].sec;
+  // exact stem match only (so "Running" never captures "Runnning"), and the recording must have the approved length:
+  // that is what tells the new 5.5 s "Out_1" apart from the original 1.25 s "Out 1", and stops an older take being used.
+  const named = files.filter((f) => stems.includes(norm(f)));
+  const matches = [];
+  const rejected = [];
+  for (const f of named) {
+    const info = mp3Info(readFileSync(join(srcDir, f)));
+    if (info.ok && Math.abs(info.durationSec - want) <= TOLERANCE_SEC) matches.push(f);
+    else rejected.push(`${f} (${info.ok ? info.durationSec.toFixed(3) + ' s' : info.error})`);
+  }
   if (!matches.length) {
-    console.error(`MISSING  ${to}  (expected e.g. "${stems[1]}" in ${srcDir})`);
+    if (rejected.length) console.error(`WRONG RECORDING for ${to}: ${rejected.join(', ')}; expected ~${want} s`);
+    else console.error(`MISSING  ${to}  (expected e.g. "${stems[stems.length - 1]}" in ${srcDir})`);
     problems++;
     continue;
   }
@@ -49,15 +64,8 @@ for (const [to, stems] of Object.entries(targets)) {
     problems++;
     continue;
   }
-  const from = join(srcDir, matches[0]);
-  const info = mp3Info(readFileSync(from));
-  const want = EXPECTED[to].sec;
-  if (!info.ok || Math.abs(info.durationSec - want) > TOLERANCE_SEC) {
-    console.error(`WRONG RECORDING ${matches[0]}: ${info.ok ? info.durationSec.toFixed(3) + ' s' : info.error}, expected ~${want} s for ${to}`);
-    problems++;
-    continue;
-  }
-  copyFileSync(from, join(outDir, to));
+  const info = mp3Info(readFileSync(join(srcDir, matches[0])));
+  copyFileSync(join(srcDir, matches[0]), join(outDir, to));
   console.log(`copied ${matches[0]} -> public/assets/audio/${to}  (${info.durationSec.toFixed(3)} s${matches.length > 1 ? `, ${matches.length} identical copies` : ''})`);
 }
 if (problems) {

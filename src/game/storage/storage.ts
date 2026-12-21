@@ -45,7 +45,8 @@ export interface ControlPrefs {
 
 export const DEFAULT_CONTROLS: ControlPrefs = { scheme: 'gesture', gestureTutorialSeen: false };
 export const DEFAULT_SAVE: SaveData = { bestScore: 0, bestTimeMs: null, completed: {}, plays: 0, bestTickets: 0 };
-export const DEFAULT_AUDIO: AudioPrefs = { muted: false, master: 0.9, music: 0.7, sfx: 0.8 };
+/** Initial mix: soundtrack 40 %, gameplay SFX 55 % (dialogue / defeat levels live in audioConfig LEVELS). */
+export const DEFAULT_AUDIO: AudioPrefs = { muted: false, master: 1, music: 0.4, sfx: 0.55 };
 
 const SAVE_KEY = 'megapixels.save.v1';
 const AUDIO_KEY = 'megapixels.audio.v1';

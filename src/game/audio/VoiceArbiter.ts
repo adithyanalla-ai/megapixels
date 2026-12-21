@@ -1,4 +1,4 @@
-import { PRIORITY_RANK, type Priority, type VoiceSlot } from './audioConfig';
+import { DEFEAT_SLOTS, PRIORITY_RANK, type DefeatSlot, type Priority, type VoiceSlot } from './audioConfig';
 
 export interface VoiceClaim {
   id: number;
@@ -13,7 +13,7 @@ export type ArbiterDecision =
 /**
  * Decides which spoken/meme clip may play.  Only ONE voice clip is ever audible:
  *  - a strictly higher priority interrupts the current clip,
- *  - HIGH replaces HIGH (a new life-loss supersedes the previous one),
+ *  - a new defeat replaces the previous defeat,
  *  - anything else waits.
  * Pure (time is injected) so the rules are unit tested.
  */
@@ -32,8 +32,8 @@ export class VoiceArbiter {
     const cur = this.current;
     if (cur) {
       const higher = PRIORITY_RANK[priority] > PRIORITY_RANK[cur.priority];
-      const highReplacesHigh = priority === 'high' && cur.priority === 'high';
-      if (!higher && !highReplacesHigh) return { allowed: false, reason: 'busy' };
+      const defeatReplacesDefeat = priority === 'defeat' && cur.priority === 'defeat';
+      if (!higher && !defeatReplacesDefeat) return { allowed: false, reason: 'busy' };
     }
     const claim: VoiceClaim = { id: this.nextId++, slot, priority };
     this.current = claim;
@@ -55,20 +55,49 @@ export class VoiceArbiter {
   }
 }
 
-/** Alternates between the two defeat recordings and never repeats one back-to-back when both are available. */
+/**
+ * Picks the defeat recording: random among the available ones, never the same clip twice in a row (when there is a choice).
+ * The two existing defeat poses (DEFEAT_01 / DEFEAT_02) alternate strictly, whichever recording is drawn.
+ */
 export class DefeatPicker {
-  private last: 1 | 2 | null = null;
+  private last: DefeatSlot | null = null;
+  private lastVariant: 1 | 2 | null = null;
   constructor(private rand: () => number = Math.random) {}
 
-  pick(available: { 1: boolean; 2: boolean } = { 1: true, 2: true }): 1 | 2 {
-    let choice: 1 | 2;
-    if (available[1] && available[2]) {
-      choice = this.last === null ? (this.rand() < 0.5 ? 1 : 2) : this.last === 1 ? 2 : 1;
-    } else if (available[1]) choice = 1;
-    else if (available[2]) choice = 2;
-    else choice = this.last === 1 ? 2 : 1; // no recordings: still alternate the animation
-    this.last = choice;
-    return choice;
+  pick(available: Record<DefeatSlot, boolean> = { out1: true, out2: true, out3: true }): { slot: DefeatSlot; variant: 1 | 2 } {
+    const pool = DEFEAT_SLOTS.filter((s) => available[s]);
+    const candidates = pool.length === 0 ? [...DEFEAT_SLOTS] : pool;
+    const fresh = candidates.filter((s) => s !== this.last);
+    const from = fresh.length ? fresh : candidates;
+    const slot = from[Math.min(from.length - 1, Math.floor(this.rand() * from.length))];
+    const variant: 1 | 2 = this.lastVariant === 1 ? 2 : 1;
+    this.last = slot;
+    this.lastVariant = variant;
+    return { slot, variant };
+  }
+}
+
+/** Plays the background tracks in a random order, never the same track twice in a row (when there is a choice). */
+export class TrackShuffler<T extends string> {
+  private last: T | null = null;
+  constructor(private rand: () => number = Math.random) {}
+
+  next(available: T[]): T | null {
+    if (!available.length) return null;
+    const fresh = available.filter((t) => t !== this.last);
+    const from = fresh.length ? fresh : available;
+    const t = from[Math.min(from.length - 1, Math.floor(this.rand() * from.length))];
+    this.last = t;
+    return t;
+  }
+
+  /** Forget the last pick (new session): the first track of the session may be any available one. */
+  forget(): void {
+    this.last = null;
+  }
+
+  get previous(): T | null {
+    return this.last;
   }
 }
 
